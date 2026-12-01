@@ -1,0 +1,50 @@
+# Controlla che Impactor rinnovi da solo le app sull'iPhone (solo lettura: non cambia niente).
+#   irm https://raw.githubusercontent.com/Redwraith/nomorediet-ios/main/scripts/windows/verifica-rinnovo.ps1 | iex
+$ProgressPreference = "SilentlyContinue"
+$ok = 0; $ko = 0
+function Bene($t) { Write-Host "  OK  $t" -ForegroundColor Green; $script:ok++ }
+function Male($t, $come) { Write-Host "  NO  $t" -ForegroundColor Red; Write-Host "      -> $come" -ForegroundColor Yellow; $script:ko++ }
+
+Write-Host "`n1. Driver Apple (iTunes)" -ForegroundColor Cyan
+$svc = Get-Service -Name "Apple Mobile Device Service" -ErrorAction SilentlyContinue
+if ($svc -and $svc.Status -eq "Running") { Bene "Apple Mobile Device Service attivo" }
+elseif ($svc) { Male "Apple Mobile Device Service installato ma fermo" "Riavvia il PC, oppure apri services.msc e avvialo" }
+else { Male "Driver Apple non trovati" "Installa iTunes: winget install --id Apple.iTunes -e" }
+
+Write-Host "`n2. Impactor in esecuzione" -ForegroundColor Cyan
+$proc = Get-Process | Where-Object { $_.ProcessName -match '(?i)impactor' } | Select-Object -First 1
+if ($proc) { Bene "Impactor e' aperto ($($proc.ProcessName))" } else { Male "Impactor non e' aperto" "Aprilo: senza Impactor acceso non rinnova" }
+
+Write-Host "`n3. Impactor si avvia con Windows" -ForegroundColor Cyan
+$run = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -ErrorAction SilentlyContinue
+$entry = $run.PSObject.Properties | Where-Object { $_.Value -is [string] -and $_.Value -match '(?i)impactor' } | Select-Object -First 1
+if ($entry) { Bene "Avvio automatico attivo ($($entry.Name))" } else { Male "Avvio automatico spento" "Impactor -> ingranaggio -> attiva 'Lancia all'avvio'" }
+
+Write-Host "`n4. App con rinnovo automatico" -ForegroundColor Cyan
+$file = Join-Path $env:APPDATA "PlumeImpactor\accounts.json"
+if (-not (Test-Path $file)) { Male "Nessun dato di Impactor in $file" "Installa l'app da Impactor con 'Auto Refresh [BETA]' attivo" }
+else {
+    # legge solo i rinnovi programmati: account e token non vengono mostrati
+    $store = Get-Content $file -Raw | ConvertFrom-Json
+    $devices = @($store.refreshes.PSObject.Properties)
+    if ($devices.Count -eq 0) { Male "Nessuna app programmata per il rinnovo" "Reinstalla Tempra da Impactor con 'Auto Refresh [BETA]' spuntato" }
+    foreach ($d in $devices) {
+        $dev = $d.Value
+        Write-Host "  iPhone: $($dev.name)"
+        foreach ($app in @($dev.apps)) {
+            $when = ([datetime]$app.scheduled_refresh).ToLocalTime()
+            $name = if ($app.name) { $app.name } else { Split-Path $app.path -Leaf }
+            $days = [math]::Round(($when - (Get-Date)).TotalDays, 1)
+            if (-not (Test-Path $app.path)) { Male "$name ($($app.bundle_id)): manca la copia firmata $($app.path)" "Reinstalla l'app da Impactor con Auto Refresh" }
+            elseif ($days -lt 0) { Male "$name ($($app.bundle_id)): rinnovo previsto il $($when.ToString('dd/MM HH:mm')), gia' passato" "Collega l'iPhone (cavo o stessa Wi-Fi) con Impactor aperto: parte entro 3 minuti" }
+            else { Bene "$name ($($app.bundle_id)): prossimo rinnovo il $($when.ToString('dd/MM HH:mm')) (tra $days giorni)" }
+        }
+    }
+}
+
+Write-Host "`n5. iPhone visto senza cavo" -ForegroundColor Cyan
+Write-Host "  Da controllare a mano: stacca il cavo, stessa Wi-Fi del PC, iPhone sbloccato."
+Write-Host "  In Impactor, nel menu in alto, deve comparire l'iPhone senza [USB] (entro un minuto)."
+Write-Host "  Se non c'e': iTunes -> icona iPhone -> 'Sincronizza con questo iPhone via Wi-Fi' -> Applica."
+
+Write-Host "`nRisultato: $ok ok, $ko da sistemare." -ForegroundColor $(if ($ko -eq 0) { "Green" } else { "Yellow" })
