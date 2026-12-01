@@ -7,9 +7,12 @@ function Male($t, $come) { Write-Host "  NO  $t" -ForegroundColor Red; Write-Hos
 
 Write-Host "`n1. Driver Apple (iTunes)" -ForegroundColor Cyan
 $svc = Get-Service -Name "Apple Mobile Device Service" -ErrorAction SilentlyContinue
-if ($svc -and $svc.Status -eq "Running") { Bene "Apple Mobile Device Service attivo" }
+$store = Get-AppxPackage -Name "*AppleInc.iTunes*" -ErrorAction SilentlyContinue
+$amd = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^AppleMobileDevice' }
+if ($svc -and $svc.Status -eq "Running") { Bene "Apple Mobile Device Service attivo (iTunes classico)" }
+elseif ($store -or $amd) { Bene "Driver Apple attivi (iTunes del Microsoft Store)" }
 elseif ($svc) { Male "Apple Mobile Device Service installato ma fermo" "Riavvia il PC, oppure apri services.msc e avvialo" }
-else { Male "Driver Apple non trovati" "Installa iTunes: winget install --id Apple.iTunes -e" }
+else { Male "Driver Apple non trovati" "Installa iTunes dal Microsoft Store (o: winget install --id Apple.iTunes -e)" }
 
 Write-Host "`n2. Impactor in esecuzione" -ForegroundColor Cyan
 $proc = Get-Process | Where-Object { $_.ProcessName -match '(?i)impactor' } | Select-Object -First 1
