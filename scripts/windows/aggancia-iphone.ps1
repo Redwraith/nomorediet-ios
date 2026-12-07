@@ -58,10 +58,13 @@ New-NetFirewallRule -DisplayName "iPhone Wi-Fi - netmuxd" -Direction Inbound -Pr
 Write-Host "  $exe ($($rel.tag_name))"
 if ($wasService) { Start-Service "Apple Mobile Device Service"; Write-Host "  netmuxd era gia' installato come servizio: aggiornato." }
 
+# da qui gli strumenti scrivono anche su stderr: non deve fermare lo script
+$ErrorActionPreference = "Continue"
+
 T "2. Prova senza toccare niente (porta 27016, solo Wi-Fi)"
 Write-Host "  L'iPhone deve essere sbloccato, sulla stessa Wi-Fi, senza VPN. Attendo 30 secondi..."
 $log = Join-Path $env:TEMP "netmuxd-test.log"
-$test = Start-Process -FilePath $exe -ArgumentList "--disable-usb", "--host", "127.0.0.1", "--port", "27016" -PassThru -WindowStyle Hidden -RedirectStandardError $log
+$test = Start-Process -FilePath $exe -ArgumentList "--disable-usb", "--host", "127.0.0.1", "--port", "27016" -PassThru -NoNewWindow -RedirectStandardError $log
 Start-Sleep -Seconds 30
 $found = Devices 27016
 Stop-Process -Id $test.Id -Force -ErrorAction SilentlyContinue
