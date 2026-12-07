@@ -41,7 +41,7 @@ T "4. L'iPhone in rete"
 $py = Get-Command py -ErrorAction SilentlyContinue
 $ip = $null
 if ($py) {
-    $found = & py -3.12 -m pymobiledevice3 bonjour mobdev2 --timeout 8 2>$null | Out-String
+    $found = & py -3.12 -m pymobiledevice3 bonjour mobdev2 2>$null | Out-String
     if ($found -match '"ip":\s*"([0-9.]+)"') { $ip = $Matches[1] }
 }
 if ($ip) {
