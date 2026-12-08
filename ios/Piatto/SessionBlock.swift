@@ -7,6 +7,8 @@ import SwiftUI
 /// In a jump set, set N is done when both exercises have done their N-th set.
 struct SessionBlockCard: View {
     var block: ExerciseBlock
+    var index: Int
+    var dayName: String
     var phase: Progression.Phase
     var swapped: () -> Void
     @Environment(\.modelContext) private var context
@@ -18,9 +20,11 @@ struct SessionBlockCard: View {
     @State private var swapping: Exercise?
     @State private var showCue: String?
     @State private var editing: SetLog?
+    @State private var adjust = 0
+    @ObservedObject private var profile = ProfileStore.shared
 
     private var exercises: [(original: Exercise, today: Exercise)] {
-        block.exercises.map { ($0, ExerciseSwaps.resolved(WorkoutPlan.prescribed($0, phase: phase))) }
+        block.exercises.map { ($0, ExerciseSwaps.resolved(SessionRules.apply($0, block: index, phase: phase, adjust: adjust))) }
     }
 
     private func logs(_ name: String) -> [SetLog] {
@@ -42,8 +46,16 @@ struct SessionBlockCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text(block.exercises.count > 1 ? "Jump set \(block.label)" : "Esercizio \(block.label)").font(.title3.bold())
-                Text("serie \(min(nextSet, totalSets)) di \(totalSets)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer(minLength: 8)
+                // fewer / more sets for this block, kept for next time
+                HStack(spacing: 4) {
+                    Button { change(-1) } label: { Image(systemName: "minus.circle") }.disabled(totalSets <= 1)
+                        .accessibilityLabel("Togli una serie")
+                    Text("\(totalSets) serie").font(.subheadline.monospacedDigit())
+                    Button { change(1) } label: { Image(systemName: "plus.circle") }.disabled(totalSets >= 10)
+                        .accessibilityLabel("Aggiungi una serie")
+                }
+                .buttonStyle(.plain).foregroundStyle(Theme.accent)
                 Button {
                     timer.start(seconds: block.restSeconds, next: exercises.first?.today.name ?? "")
                 } label: {
@@ -69,7 +81,10 @@ struct SessionBlockCard: View {
         }
         .padding(14)
         .glassCard(18)
-        .onAppear(perform: prefill)
+        .onAppear {
+            adjust = SessionRules.adjustment(day: dayName, block: block.label)
+            prefill()
+        }
         .sheet(item: $editing) { SetEditSheet(set: $0).presentationDetents([.medium]) }
         .sheet(item: $swapping) { e in
             let original = exercises.first { $0.today.name == e.name }?.original ?? e
@@ -97,9 +112,12 @@ struct SessionBlockCard: View {
                     .buttonStyle(.plain).foregroundStyle(.secondary)
                     .accessibilityLabel("Come si fa")
             }
-            Text(t.kind == .first ? "\(e.sets) × \(e.reps) · prima volta: scegli un carico da \(e.reps) ripetizioni"
-                 : "\(e.sets) × \(e.reps) · oggi \(t.kg.it(1)) kg × \(t.reps)")
+            let s = suggestion(e)
+            Text("\(e.sets) × \(e.reps) · \(s.kg.it(1)) kg" + (s.estimated ? " (stima, correggi dopo la 1ª)" : ""))
                 .font(.subheadline.monospacedDigit()).foregroundStyle(Theme.accent)
+            if let drop = e.dropset {
+                Label("Dropset: " + drop, systemImage: "arrow.down.right").font(.caption).foregroundStyle(.orange)
+            }
             if showCue == e.name {
                 Text(e.cue + (e.stretch.isEmpty ? "" : "\n" + e.stretch)).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -128,17 +146,26 @@ struct SessionBlockCard: View {
         }
     }
 
+    /// Today's load: the automatic progression when there is history, else an estimate of what the user can lift.
+    private func suggestion(_ e: Exercise) -> (kg: Double, reps: Int, estimated: Bool) {
+        let t = target(e)
+        let reps = t.kind == .first ? (e.minReps + e.maxReps) / 2 : t.reps
+        if t.kind != .first, t.kg > 0 { return (t.kg, reps, false) }
+        let s = Strength.suggest(e, reps: reps, logs: logs(e.name).map { (kg: $0.kg, reps: $0.reps) },
+                                 bodyKg: profile.profile.weightKg, female: profile.profile.sex == .donna)
+        return (s.kg, reps, s.estimated)
+    }
+
+    private func change(_ delta: Int) {
+        adjust += delta
+        SessionRules.setAdjustment(adjust, day: dayName, block: block.label)
+        swapped()
+    }
+
     private func prefill() {
         guard kg.count != exercises.count else { return }
-        kg = exercises.map { pair in
-            let t = target(pair.today)
-            if t.kind != .first, t.kg > 0 { return t.kg.it(1) }
-            return logs(pair.today.name).last.map { $0.kg.it(1) } ?? ""
-        }
-        reps = exercises.map { pair in
-            let t = target(pair.today)
-            return t.kind == .first ? "" : "\(t.reps)"
-        }
+        kg = exercises.map { suggestion($0.today).kg.it(1) }
+        reps = exercises.map { "\(suggestion($0.today).reps)" }
     }
 
     private func logSet() {

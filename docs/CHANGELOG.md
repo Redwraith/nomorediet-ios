@@ -1,5 +1,12 @@
 # Tempra — Novità
 
+## 5.5
+- Regole della scheda: il jump set A fa 3 serie la prima settimana, poi 4, poi 5, e riparte da 3; tutti gli altri jump set (B, C, D…) al massimo 3 serie da 12–15 ripetizioni, con un dropset all'ultima serie (togli il 25% e continua fino a cedimento).
+- Peso consigliato già scritto in ogni esercizio: dalla tua storia di quell'esercizio (massimale stimato) o, la prima volta, una stima dal tuo peso corporeo segnata come "stima".
+- In ogni jump set − / + serie per togliere o aggiungere serie (restano per le volte dopo) e in fondo alla seduta "Aggiungi o togli esercizi".
+- Tolte le figure animate degli esercizi.
+- Tab più pulite: meno testo in Allenamento, Coach con riepilogo, promemoria e integratori in un riquadro che si apre, Oggi senza box in più.
+
 ## 5.4
 - Seduta più semplice: ogni jump set è una sola scheda con una riga per esercizio (obiettivo di oggi, serie fatte, kg e ripetizioni) e un solo pulsante "Serie N fatta: A1 + A2", che salva la serie di entrambi e fa partire il recupero. Le spiegazioni dell'esercizio si aprono con (i); gli attrezzi occupati stanno in un riquadro che si apre.
 - "Cosa hai fatto?" salva le serie sull'esercizio della tua scheda (prima "panca" finiva su un esercizio con un altro nome e la scheda non lo vedeva).

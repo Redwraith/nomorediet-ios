@@ -217,7 +217,7 @@ enum WorkoutPlan {
     }
 
     static func totalSets(_ day: WorkoutDay, phase: Progression.Phase) -> Int {
-        day.blocks.flatMap(\.exercises).reduce(0) { $0 + prescribed($1, phase: phase).sets }
+        SessionRules.totalSets(day, phase: phase)
     }
 
     /// Sets and reps to do today: the user's own plan is used as written, the others follow the cycle and the set wave.
@@ -839,5 +839,74 @@ enum Preferences {
             }
             return day
         }
+    }
+}
+
+/// Simone's rules for every plan (8/12/2026):
+/// - jump set A (the first block): 3 sets the first week of the wave, then 4, then 5 (SetWave), reps as written;
+/// - every other block: at most 3 sets of 12-15 reps, with a dropset on the last set.
+enum SessionRules {
+    static let dropset = "ultima serie: togli il 25% del peso e continua fino a cedimento"
+
+    /// Sets the user added (+) or removed (−) for a block of a day, kept until changed.
+    static func adjustment(day: String, block: String) -> Int { UserDefaults.standard.integer(forKey: "sets.adjust.\(day).\(block)") }
+    static func setAdjustment(_ v: Int, day: String, block: String) { UserDefaults.standard.set(v, forKey: "sets.adjust.\(day).\(block)") }
+
+    static func apply(_ exercise: Exercise, block: Int, phase: Progression.Phase, adjust: Int = 0, on date: Date = .now) -> Exercise {
+        var e = exercise
+        if block == 0 {
+            e.sets = phase == .deload ? 2 : SetWave.sets(on: date)
+            if e.maxReps > 12 { e.reps = "6-10" }
+            e.dropset = nil
+        } else {
+            e.sets = phase == .deload ? 2 : min(3, max(e.sets, 1))
+            e.reps = "12-15"
+            e.dropset = phase == .deload ? nil : dropset
+        }
+        e.sets = max(1, min(10, e.sets + adjust))
+        return e
+    }
+
+    static func totalSets(_ day: WorkoutDay, phase: Progression.Phase) -> Int {
+        day.blocks.enumerated().reduce(0) { sum, b in
+            let adjust = adjustment(day: day.name, block: b.element.label)
+            return sum + b.element.exercises.reduce(0) { $0 + apply($1, block: b.offset, phase: phase, adjust: adjust).sets }
+        }
+    }
+}
+
+/// Suggested load: from the user's own history of that exercise (best estimated 1RM, Epley), otherwise an
+/// estimate from body weight for the movement, marked as such so the user corrects it after the first set.
+enum Strength {
+    static func oneRepMax(kg: Double, reps: Int) -> Double { reps <= 1 ? kg : kg * (1 + Double(reps) / 30) }
+
+    static func load(for oneRM: Double, reps: Int) -> Double { oneRM / (1 + Double(reps) / 30) }
+
+    /// Ratio of 1RM to body weight for a trained beginner, by words in the name (dumbbells: per hand).
+    static func ratio(_ name: String) -> Double {
+        let n = FoodDatabase.normalize(name)
+        let dumbbell = n.contains("manubri") || n.contains("manubrio")
+        let table: [(String, Double, Double)] = [   // word, barbell/machine, dumbbell per hand
+            ("stacco", 1.2, 0.35), ("squat", 1.0, 0.3), ("leg press", 1.8, 0.5), ("pressa", 1.8, 0.5), ("hip thrust", 1.2, 0.4),
+            ("affondi", 0.6, 0.2), ("bulgar", 0.6, 0.2), ("leg curl", 0.5, 0.2), ("leg extension", 0.6, 0.2), ("polpacci", 1.0, 0.3),
+            ("panca", 0.8, 0.3), ("chest press", 0.8, 0.3), ("distensioni", 0.8, 0.3), ("croci", 0.4, 0.12), ("pectoral", 0.6, 0.2),
+            ("lat machine", 0.7, 0.3), ("pulldown", 0.7, 0.3), ("rematore", 0.7, 0.3), ("pulley", 0.7, 0.3), ("trazioni", 1.0, 0.3),
+            ("military", 0.55, 0.22), ("lento", 0.55, 0.22), ("shoulder press", 0.55, 0.22), ("alzate", 0.2, 0.08),
+            ("face pull", 0.3, 0.1), ("curl", 0.35, 0.13), ("french", 0.3, 0.12), ("push down", 0.35, 0.12), ("pushdown", 0.35, 0.12),
+            ("tricipiti", 0.35, 0.12), ("dip", 1.0, 0.3), ("crunch", 0.4, 0.1),
+        ]
+        for (word, machine, perHand) in table where n.contains(word) { return dumbbell ? perHand : machine }
+        return dumbbell ? 0.15 : 0.5
+    }
+
+    /// Kilos to load for `reps` and whether they are only estimated.
+    static func suggest(_ exercise: Exercise, reps: Int, logs: [(kg: Double, reps: Int)], bodyKg: Double, female: Bool) -> (kg: Double, estimated: Bool) {
+        let step = AutoProgress.step(for: exercise.name, kg: 20)
+        func rounded(_ v: Double) -> Double { max(step, (v / step).rounded() * step) }
+        if let best = logs.filter({ $0.kg > 0 && $0.reps > 0 }).map({ oneRepMax(kg: $0.kg, reps: $0.reps) }).max() {
+            return (rounded(load(for: best, reps: reps)), false)
+        }
+        let oneRM = bodyKg * ratio(exercise.name) * (female ? 0.6 : 1)
+        return (rounded(load(for: oneRM, reps: reps)), true)
     }
 }

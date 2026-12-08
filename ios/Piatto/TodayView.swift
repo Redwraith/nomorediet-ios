@@ -42,10 +42,8 @@ struct TodayView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     daySwitcher
-                    LevelStrip()
                     RingsCard(totals: totals, goals: goals, big: store.profile.simpleMode)
                     if app.day == DayId.today { AdaptCard() }
-                    if app.day == DayId.today { SupplementsCard() }
                     SayMealCard()
                     otherWays
                     ForEach(MealSlot.allCases) { slot in mealSection(slot) }
@@ -93,7 +91,6 @@ struct TodayView: View {
     /// Besides writing or saying the meal: the food list, barcode, photo and values by hand.
     private var otherWays: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Altri modi per registrare").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
             HStack(spacing: 10) {
                 otherWay("Elenco alimenti", "list.bullet", .search)
                 otherWay("Codice a barre", "barcode.viewfinder", .barcode)
@@ -109,8 +106,7 @@ struct TodayView: View {
                 Image(systemName: icon).font(.title3)
                 Text(title).font(.caption2).multilineTextAlignment(.center).lineLimit(2)
             }
-            .frame(maxWidth: .infinity, minHeight: 64)
-            .glassCard(14)
+            .frame(maxWidth: .infinity, minHeight: 48)
         }
         .buttonStyle(.plain)
         .foregroundStyle(Theme.accent)

@@ -31,15 +31,13 @@ struct CoachTab: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    heroCard
                     NavigationLink { CoachChatView() } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "bubble.left.and.text.bubble.right.fill").font(.title2).foregroundStyle(.white)
                                 .frame(width: 48, height: 48).background(Theme.accent, in: Circle())
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Parla con il coach").font(.headline)
-                                Text("Chat scritta o vocale · raccontagli l'allenamento e lo salva").font(.caption).foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                Text("Scrivi o parla: serie, cibo, modifiche alla scheda").font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 4)
                             Image(systemName: "mic.fill").foregroundStyle(Theme.accent)
@@ -51,7 +49,7 @@ struct CoachTab: View {
                     if let score = health.readiness { readinessCard(score) }
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Consigli di oggi").font(.headline)
-                        ForEach(tips, id: \.text) { tip in
+                        ForEach(tips.prefix(2), id: \.text) { tip in
                             Label { Text(tip.text) } icon: { Image(systemName: tip.icon).foregroundStyle(tip.color) }
                                 .font(.subheadline)
                         }
@@ -59,8 +57,16 @@ struct CoachTab: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
                     .glassCard(18)
-                    weeklyCard
-                    remindersCard
+                    DisclosureGroup("Riepilogo, promemoria e integratori") {
+                        VStack(spacing: 12) {
+                            weeklyCard
+                            remindersCard
+                        }
+                        .padding(.top, 8)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .padding(14)
+                    .glassCard(18)
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)
@@ -76,7 +82,7 @@ struct CoachTab: View {
         return HStack(spacing: 16) {
             ZStack {
                 Ring(progress: progress, color: .purple, width: 8)
-                MovementFigure(pattern: "push_v", size: 56)
+                Image(systemName: "shield.lefthalf.filled").font(.title).foregroundStyle(.purple)
             }
             .frame(width: 78, height: 78)
             VStack(alignment: .leading, spacing: 4) {

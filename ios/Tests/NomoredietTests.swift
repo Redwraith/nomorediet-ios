@@ -884,6 +884,21 @@ final class GroqProviderTests: XCTestCase {
 
 @MainActor
 final class AIRouterTests: XCTestCase {
+    func testSessionRules() {
+        let e = Exercise(name: "Panca piana manubri", pattern: "", sets: 4, reps: "8-10", rir: "1-2", cue: "", stretch: "")
+        let a = SessionRules.apply(e, block: 0, phase: .month(1), on: SetWave.start)
+        XCTAssertEqual(a.sets, 3)
+        XCTAssertNil(a.dropset)
+        let b = SessionRules.apply(e, block: 1, phase: .month(1))
+        XCTAssertEqual(b.sets, 3)
+        XCTAssertEqual(b.reps, "12-15")
+        XCTAssertNotNil(b.dropset)
+        XCTAssertEqual(SessionRules.apply(e, block: 1, phase: .month(1), adjust: 1).sets, 4)
+        let s = Strength.suggest(e, reps: 8, logs: [(kg: 30, reps: 10)], bodyKg: 86, female: false)
+        XCTAssertFalse(s.estimated)
+        XCTAssertEqual(s.kg, 32, accuracy: 2.1)
+    }
+
     func testDifferentRepsPerSet() {
         let told = WorkoutTextParser.parse("panca 38 kg 4 serie, una da 10, l'altra da 7, l'altra da 6 e l'ultima da 6")
         XCTAssertEqual(told.count, 1)

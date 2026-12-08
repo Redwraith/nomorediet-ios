@@ -36,19 +36,14 @@ struct WorkoutTab: View {
                     if timer.isRunning { RestTimerBanner(timer: timer) }
                     VStack(alignment: .leading, spacing: 6) {
                         Text(WorkoutPlan.name).font(.title2.bold())
-                        Text(WorkoutPlan.meta).font(.subheadline).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Label(plan.isCustom ? "Progressione automatica: prima più ripetizioni, poi più carico" : Progression.title(),
-                              systemImage: "chart.line.uptrend.xyaxis")
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Questa settimana: jump set A da \(SetWave.sets()) serie · gli altri 3 da 12–15 con dropset")
+                            .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     LevelStrip()
                     todayCard
                     SayWorkoutCard()
                     PlanChatCard()
-                    if plan.isCustom { autoCard } else { waveCard }
                     planSourceCard
                     ForEach(WorkoutPlan.days) { day in
                         NavigationLink(value: day) {
@@ -56,22 +51,6 @@ struct WorkoutTab: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    DisclosureGroup("Perché funziona e studi", isExpanded: $showWhy) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            ForEach(WorkoutPlan.why, id: \.self) { Text("• " + $0).font(.subheadline) }
-                            ForEach(WorkoutPlan.refs, id: \.doi) { ref in
-                                Link(destination: URL(string: "https://doi.org/\(ref.doi)")!) {
-                                    VStack(alignment: .leading) {
-                                        Text("\(ref.first) et al. \(ref.year) · \(ref.journal)").font(.subheadline.weight(.semibold))
-                                        Text(ref.finding).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.top, 8)
-                    }
-                    .padding(14)
-                    .glassCard(18)
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)
@@ -119,8 +98,6 @@ struct WorkoutTab: View {
                     .accessibilityIdentifier("workout-next")
             }
             .foregroundStyle(Theme.accent)
-            Text(pick >= 0 ? "Scelto da te. " : "Segue l'ultimo allenamento fatto: se ne salti uno, è ancora lui il prossimo. ")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 if pick >= 0 {
                     Button("Torna al suggerito") { pick = -1 }.glassButton().controlSize(.small)
@@ -222,7 +199,6 @@ struct DayCard: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            MovementFigure(pattern: day.blocks.first?.exercises.first?.pattern ?? "squat", size: 70, animated: next)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(day.name).font(.headline).lineLimit(1)
@@ -262,6 +238,7 @@ struct WorkoutDayView: View {
     @State private var swaps = 0
     @State private var busy = Equipment.busyNow
     @State private var adaptMessage: String?
+    @State private var editingPlan = false
 
     /// Mark what is busy in the gym; one tap swaps today's exercises that need it.
     private var equipmentCard: some View {
@@ -309,10 +286,15 @@ struct WorkoutDayView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 equipmentCard
                 SayWorkoutCard()
-                ForEach(day.blocks) { block in
-                    SessionBlockCard(block: block, phase: phase) { swaps += 1 }
+                ForEach(Array(day.blocks.enumerated()), id: \.element.id) { i, block in
+                    SessionBlockCard(block: block, index: i, dayName: day.name, phase: phase) { swaps += 1 }
                         .id("\(block.label)-\(swaps)")
                 }
+                Button { editingPlan = true } label: {
+                    Label("Aggiungi o togli esercizi", systemImage: "plus.square.on.square").frame(maxWidth: .infinity)
+                }
+                .glassButton()
+                .accessibilityIdentifier("plan-edit-day")
                 Text("\(progress.done) di \(progress.total) serie fatte")
                     .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                 Button {
@@ -346,6 +328,7 @@ struct WorkoutDayView: View {
             }
         }
         .sheet(isPresented: $showTimer) { TimerSheet().presentationDetents([.medium]) }
+        .sheet(isPresented: $editingPlan) { PlanBuilderView() }
         .sheet(isPresented: $finished) {
             FinishedView(sets: progress.done, kg: progress.kg)
                 .presentationDetents([.medium])
@@ -788,9 +771,6 @@ struct SwapSheet: View {
                         let free = Equipment.isFree(option.name, busy: busy)
                         Button { pick(option.name == original.name ? nil : option, always) } label: {
                             HStack(spacing: 12) {
-                                MovementFigure(pattern: option.pattern, size: 64, animated: false)
-                                    .background(Theme.background, in: RoundedRectangle(cornerRadius: 12))
-                                    .clipShape(RoundedRectangle(cornerRadius: 12))
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(option.name).font(.headline)
                                     if !free { Text("Attrezzo occupato").font(.caption.weight(.semibold)).foregroundStyle(.orange) }
