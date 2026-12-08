@@ -118,6 +118,7 @@ enum PlanAI {
     }
 
     @MainActor static func propose(_ request: String) async throws -> Proposal {
+        PlanStore.shared.migrateToSinglePlan()
         let old = PlanStore.shared.customDays.isEmpty ? WorkoutPlan.days : PlanStore.shared.customDays
         let busy = Equipment.busyNow.map(\.title).sorted()
         let context = "SCHEDA ATTUALE (JSON):\n" + encode(old)

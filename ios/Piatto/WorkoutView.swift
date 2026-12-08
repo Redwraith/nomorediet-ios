@@ -79,7 +79,7 @@ struct WorkoutTab: View {
             .background(AppBackground())
             .navigationTitle("Allenamento")
             .navigationDestination(for: WorkoutDay.self) { WorkoutDayView(day: $0) }
-            .onAppear(perform: openIfAsked)
+            .onAppear { plan.migrateToSinglePlan(); openIfAsked() }
             .task { await ExerciseCatalog.shared.loadIfNeeded() }
             .onChange(of: app.openWorkout) { _, _ in openIfAsked() }
             .sheet(isPresented: $showTimer) { TimerSheet().presentationDetents([.medium]) }
