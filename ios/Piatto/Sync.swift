@@ -278,7 +278,10 @@ enum Hero {
             d.set(Array(days.suffix(200)), forKey: dayKey)
         }
         let points = switch action { case .food: 10; case .weight: 5; case .workout: 25 }
+        let before = level
         d.set(xp + points, forKey: key)
+        let label = switch action { case .food: "Diario"; case .weight: "Peso"; case .workout: "Allenamento" }
+        GameFX.post(points: points, label: label, levelUp: level > before ? level : nil)
     }
 }
 

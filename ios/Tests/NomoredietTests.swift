@@ -884,17 +884,20 @@ final class GroqProviderTests: XCTestCase {
 
 @MainActor
 final class AIRouterTests: XCTestCase {
-    func testEachTaskHasItsBestEngineFirst() {
-        XCTAssertEqual(AIRouter.preference(for: .photo).first, .gemini)
-        XCTAssertEqual(AIRouter.preference(for: .text).first, .groq)
-        XCTAssertEqual(AIRouter.preference(for: .coach).first, .groq)
+    func testOnlyClaudeHaikuIsUsed() {
+        for task in AITask.allCases {
+            XCTAssertEqual(AIRouter.preference(for: task), [.claude])
+        }
+        XCTAssertEqual(FoodAI.model, "claude-haiku-5-5")
     }
 
-    func testPaidEnginesAreNeverChosenAutomatically() {
-        for task in AITask.allCases {
-            XCTAssertFalse(AIRouter.preference(for: task).contains(.claude))
-            XCTAssertFalse(AIRouter.preference(for: task).contains(.deepseek))
-        }
+    func testPlanRoundTripKeepsExercises() {
+        let days = WorkoutPlan.nomoredietDays
+        let json = (try? JSONSerialization.jsonObject(with: Data(PlanAI.encode(days).utf8))) as? [[String: Any]] ?? []
+        let back = PlanAI.decode(json, old: days)
+        XCTAssertEqual(back.map(\.name), days.map(\.name))
+        XCTAssertEqual(back.flatMap { $0.blocks.flatMap { $0.exercises.map(\.name) } },
+                       days.flatMap { $0.blocks.flatMap { $0.exercises.map(\.name) } })
     }
 
     func testAFailureMovesToTheNextEngineExceptWhenThereIsNoFood() {

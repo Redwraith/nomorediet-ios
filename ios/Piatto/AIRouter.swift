@@ -27,10 +27,7 @@ enum AIRouter {
     /// - photo: Gemini Flash reads images best; then Groq (Llama 4 Scout), GLM, and the iPhone's own model.
     /// - text and coach: Groq answers in a couple of seconds; then Gemini, GLM and the iPhone.
     static func preference(for task: AITask) -> [AIGuard.Engine] {
-        switch task {
-        case .photo: [.gemini, .groq, .glm, .apple]
-        case .text, .coach: [.groq, .gemini, .glm, .apple]
-        }
+        [.claude]
     }
 
     /// The engine has a key (or, for Apple, the model on the iPhone) and can be used right now.
@@ -48,9 +45,8 @@ enum AIRouter {
     /// The engines to try for this task, in order: with "Scelta automatica" the ready free engines by preference,
     /// otherwise only the one chosen in Profilo.
     static func engines(for task: AITask) -> [AIGuard.Engine] {
-        let settings = AIGuard.shared.settings
-        guard settings.auto else { return isReady(settings.engine) ? [settings.engine] : [] }
-        return preference(for: task).filter(isReady)
+        // Tempra uses only Claude Haiku 5.5 through the API (Simone's choice, 8/12/2026).
+        preference(for: task).filter(isReady)
     }
 
     static func name(_ engine: AIGuard.Engine) -> String {

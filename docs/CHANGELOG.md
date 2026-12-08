@@ -1,5 +1,16 @@
 # Tempra — Novità
 
+## 5.3
+- Una sola AI: Claude Haiku 5.5 con la tua chiave API (circa 1 centesimo al giorno con un uso normale). Tolti Gemini, Groq, GLM, DeepSeek e la scelta automatica; Jev resta e decide prima di che cosa parla un messaggio, così Claude riceve solo la richiesta che serve.
+- Una sola scheda di allenamento: la scheda che usavi diventa "La mia scheda". Si modifica a mano o chiedendolo all'AI, in Allenamento ("Cambia la scheda con l'AI") o dal Coach: scrivi o detta per esempio "togli lo stacco, metti leg press 4x10, la panca è occupata", vedi cosa cambia e tocchi Applica. Rispetta gli attrezzi segnati come occupati e puoi tornare alla scheda di prima.
+- Il Coach registra anche il cibo: "ho mangiato 80 g di pasta al pesto" finisce nel diario di oggi.
+- Il coach si adatta da solo: una volta al giorno legge peso, cibo e allenamenti degli ultimi 14 giorni e in Oggi propone, con i numeri, un nuovo obiettivo calorico (al massimo 150 kcal per volta) o una modifica alla scheda. Si applica solo se tocchi Applica.
+- Tolti i comandi rapidi di Siri e Comandi Rapidi.
+- Più gioco: ogni punto guadagnato compare come "+25 XP", la barra del livello in Oggi e Allenamento si riempie dal vivo e il nuovo livello ha la sua animazione. Con "Riduci movimento" attivo restano solo dissolvenze.
+
+## 5.2
+- "Cosa hai fatto?" in Allenamento (nella pagina principale e dentro ogni seduta): scrivi o tieni premuto e detta esercizi, chili, serie e ripetizioni, per esempio "panca 60 kg 4x8, lat machine 45 kg 3 serie da 12". Tempra mostra cosa ha capito e salva solo quando tocchi Salva; puoi annullare l'ultimo salvataggio. Le frasi libere passano dall'AI del Coach, ma una serie viene tenuta solo se i suoi numeri e l'esercizio sono davvero nelle tue parole.
+
 ## 5.1
 - Animazioni fluide: le figure degli esercizi scaricano e preparano i 4 fotogrammi una volta sola e passano dall'uno all'altro con una breve dissolvenza (prima ogni fotogramma veniva riscaricato e si vedeva lo scatto). L'omino animato gira a 30 fotogrammi al secondo e si ferma quando non è sullo schermo; nelle liste di scelta è fermo, così lo scorrimento non rallenta.
 - Cambia esercizio sul posto: in palestra tocca il nome o la figura di un esercizio e si apre subito la scelta. In cima "Scegli tra tutti gli esercizi" apre l'elenco completo per gruppo muscolare, il catalogo di 870 esercizi o un nome scritto da te; sotto restano le alternative per lo stesso muscolo con gli attrezzi liberi in cima.

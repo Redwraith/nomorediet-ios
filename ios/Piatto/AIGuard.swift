@@ -8,9 +8,9 @@ import UserNotifications
 final class AIGuard: ObservableObject {
     static let shared = AIGuard()
 
-    // Claude Opus 5.5 list prices, USD per million tokens.
-    static let inputPerMTok = 4.0
-    static let outputPerMTok = 20.0
+    // Claude Haiku 5.5 list prices, USD per million tokens (prompts up to 100K tokens).
+    static let inputPerMTok = 0.10
+    static let outputPerMTok = 0.50
     /// Hard limits that settings cannot raise.
     static let maxDailyCallsCeiling = 100
     static let maxMonthlyBudgetCeiling = 50.0
@@ -20,7 +20,7 @@ final class AIGuard: ObservableObject {
 
     struct Settings: Codable, Equatable {
         var enabled = true
-        var engine = Engine.apple
+        var engine = Engine.claude
         var monthlyBudgetUSD = 5.0
         var dailyMaxCalls = 25
         /// "Scelta automatica": each task (photo, text and voice, coach) uses the best ready free engine, and the
@@ -125,7 +125,7 @@ extension AIGuard.Settings {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
-        engine = try c.decodeIfPresent(AIGuard.Engine.self, forKey: .engine) ?? .apple
+        engine = try c.decodeIfPresent(AIGuard.Engine.self, forKey: .engine) ?? .claude
         monthlyBudgetUSD = try c.decodeIfPresent(Double.self, forKey: .monthlyBudgetUSD) ?? 5.0
         dailyMaxCalls = try c.decodeIfPresent(Int.self, forKey: .dailyMaxCalls) ?? 25
         auto = try c.decodeIfPresent(Bool.self, forKey: .auto) ?? (engine != .claude && engine != .deepseek)

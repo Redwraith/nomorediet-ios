@@ -42,7 +42,9 @@ struct TodayView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     daySwitcher
+                    LevelStrip()
                     RingsCard(totals: totals, goals: goals, big: store.profile.simpleMode)
+                    if app.day == DayId.today { AdaptCard() }
                     if app.day == DayId.today { SupplementsCard() }
                     SayMealCard()
                     otherWays

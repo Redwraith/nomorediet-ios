@@ -44,7 +44,7 @@ enum FoodAI {
     /// otherwise the one chosen in Profile.
     @MainActor static var isReady: Bool { !AIRouter.engines(for: .text).isEmpty }
 
-    static let model = "claude-opus-5-5"
+    static let model = "claude-haiku-5-5"
 
     /// Claude step of `MealRecognizer`: recognises the foods in the photo and/or text and matches them to the catalog.
     @MainActor static func recognize(_ input: MealRecognizer.Input, catalog: String, corrections: [String])
@@ -61,14 +61,13 @@ enum FoodAI {
         let body: [String: Any] = [
             "model": model,
             "max_tokens": 8000,
-            "fallbacks": "default",
             "cache_control": ["type": "ephemeral"],
             "system": [
                 ["type": "text", "text": MealRecognizer.system],
                 ["type": "text", "text": "CATALOGO (nome | porzione standard):\n" + catalog],
             ],
             "output_config": [
-                "effort": "medium",
+                "effort": "low",
                 "format": ["type": "json_schema", "schema": MealRecognizer.schema(gemini: false)],
             ],
             "messages": [["role": "user", "content": content]],
@@ -80,7 +79,6 @@ enum FoodAI {
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.setValue(key, forHTTPHeaderField: "x-api-key")
         request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-        request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         // Every limit is checked before spending anything; at most `AIGuard.maxAttempts` tries, with backoff.

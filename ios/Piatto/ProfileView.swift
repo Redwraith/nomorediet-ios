@@ -56,75 +56,7 @@ struct ProfileTab: View {
                     Text("I giorni di allenamento hanno più carboidrati e quelli di riposo meno, con la stessa media settimanale. Dopo 2 settimane di dati il mantenimento si adatta da solo.")
                 }
                 Section {
-                    Toggle("Scelta automatica del motore", isOn: $ai.settings.auto)
-                    if ai.settings.auto {
-                        Text(AIRouter.summary()).font(.footnote).foregroundStyle(.secondary)
-                        Text("Per ogni compito uso il motore gratuito migliore tra quelli collegati e passo al successivo se uno non risponde. Claude e DeepSeek, a pagamento, si usano solo scegliendoli a mano.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                    Picker(ai.settings.auto ? "Collega un motore" : "Motore", selection: $ai.settings.engine) {
-                        Text("Groq (gratis, velocissimo, testo e foto)").tag(AIGuard.Engine.groq)
-                        Text("GLM di Z.ai (gratis, testo e foto)").tag(AIGuard.Engine.glm)
-                        Text("Gemini (gratis, chiave Google)").tag(AIGuard.Engine.gemini)
-                        Text("DeepSeek (pochi centesimi, solo testo)").tag(AIGuard.Engine.deepseek)
-                        Text("Apple, sull'iPhone (gratis)").tag(AIGuard.Engine.apple)
-                        Text("Claude (chiave API)").tag(AIGuard.Engine.claude)
-                    }
-                    if ai.settings.engine == .apple {
-                        if let reason = OnDeviceAI.unavailableReason {
-                            Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                        } else {
-                            Label("Pronto: la foto resta sull'iPhone", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.accent)
-                        }
-                    } else if ai.settings.engine == .gemini {
-                        if geminiReady {
-                            Label("Gemini collegato", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.accent)
-                            Button("Scollega Gemini", role: .destructive) {
-                                Keychain.delete(Keychain.gemini); geminiReady = false; geminiStatus = nil
-                            }
-                        } else {
-                            Button {
-                                waitingForKey = .gemini
-                                UIApplication.shared.open(GeminiAI.keyPage)
-                            } label: { Label("Accedi con Google e collega Gemini", systemImage: "person.badge.key.fill") }
-                                .accessibilityIdentifier("gemini-login")
-                            Text("Entri con il tuo account Google, premi \"Create API key\" e poi \"Copy\". Torna qui: la chiave viene presa e collegata da sola, una volta per sempre.")
-                                .font(.footnote).foregroundStyle(.secondary)
-                            DisclosureGroup("Incolla a mano") {
-                                SecureField("Chiave Gemini (AIza…)", text: $geminiKey)
-                                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                                Button("Collega") { connectGemini(geminiKey) }.disabled(geminiKey.count < 20)
-                            }
-                            .font(.footnote)
-                        }
-                        if let geminiStatus { Text(geminiStatus).font(.footnote).foregroundStyle(.secondary) }
-                    } else if let provider = OpenAICompatibleAI.provider(ai.settings.engine) {
-                        if OpenAICompatibleAI.hasKey(provider) && compatibleStatus[provider.name] != "scollegato" {
-                            Label("\(provider.name) collegato", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.accent)
-                            Button("Scollega \(provider.name)", role: .destructive) {
-                                Keychain.delete(provider.keyService); compatibleStatus[provider.name] = "scollegato"
-                            }
-                        } else {
-                            Button {
-                                waitingForKey = provider.engine
-                                UIApplication.shared.open(provider.keyPage)
-                            } label: { Label("Accedi a \(provider.name) e collega la chiave", systemImage: "person.badge.key.fill") }
-                                .accessibilityIdentifier("compatible-login")
-                            Text(provider.engine == .glm
-                                 ? "Entri su z.ai (anche con Google), premi \"Create API Key\" e copiala. Tornando qui viene collegata da sola."
-                                 : provider.engine == .groq
-                                 ? "Entri su console.groq.com (anche con Google), premi \"Create API Key\" e copiala. Tornando qui viene collegata da sola."
-                                 : "Entri su platform.deepseek.com, crei una chiave e la copi. Tornando qui viene collegata da sola.")
-                                .font(.footnote).foregroundStyle(.secondary)
-                            DisclosureGroup("Incolla a mano") {
-                                SecureField("Chiave \(provider.name)", text: $compatibleKey)
-                                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                                Button("Collega") { connectCompatible(compatibleKey, provider) }.disabled(compatibleKey.count < 20)
-                            }
-                            .font(.footnote)
-                        }
-                        if let status = compatibleStatus[provider.name], status != "scollegato" { Text(status).font(.footnote).foregroundStyle(.secondary) }
-                    } else if hasKey {
+                    if hasKey {
                         Label("Analisi con Claude attiva", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.accent)
                         Button("Prova la chiave") {
                             keyStatus = "Controllo…"
@@ -150,19 +82,9 @@ struct ProfileTab: View {
                         } label: { Label("Accedi ad Anthropic e collega Claude", systemImage: "person.badge.key.fill") }
                         Text("Crea una chiave e copiala: tornando qui viene collegata da sola.").font(.footnote).foregroundStyle(.secondary)
                     }
-                    if let keyStatus, ai.settings.engine == .claude { Text(keyStatus).font(.footnote).foregroundStyle(.secondary) }
+                    if let keyStatus { Text(keyStatus).font(.footnote).foregroundStyle(.secondary) }
                 } header: { Text("Analisi AI") } footer: {
-                    Text(ai.settings.engine == .glm
-                         ? "GLM di Z.ai è gratuito (modelli Flash, con limiti di velocità): riconosce il cibo da testo, voce e foto. La chiave si crea su z.ai e resta nel portachiavi; testo e foto vanno ai server di Z.ai."
-                         : ai.settings.engine == .groq
-                         ? "Groq è gratuito entro i limiti giornalieri e risponde in pochi secondi: riconosce il cibo da testo, voce e foto (le foto con Llama 4 Scout). La chiave si crea su console.groq.com e resta nel portachiavi; testo e foto vanno ai server di Groq."
-                         : ai.settings.engine == .deepseek
-                         ? "DeepSeek costa pochi centesimi al mese a consumo (serve una piccola ricarica sul suo sito) e capisce solo testo e voce, non le foto."
-                         : ai.settings.engine == .apple
-                         ? "Il modello di Apple riconosce il cibo nella foto e stima i grammi, gratis e senza internet; i nutrienti vengono dalla tabella degli alimenti quando l'alimento c'è. È meno preciso di Claude: controlla sempre i grammi."
-                         : ai.settings.engine == .gemini
-                         ? "Gemini è gratuito entro i limiti giornalieri di Google, senza carta di credito. La chiave si crea con il tuo account Google su AI Studio e resta nel portachiavi dell'iPhone. Attenzione: con il livello gratuito Google può usare foto e richieste per migliorare i suoi prodotti."
-                         : "Claude riconosce il cibo e stima grammi e nutrienti con più precisione. Si paga a consumo sul tuo account Anthropic, circa 2–6 centesimi a foto. La chiave resta nel portachiavi dell'iPhone e la foto va solo ad Anthropic.")
+                    Text("Tempra usa solo Claude Haiku 5.5: capisce cosa dici e scrivi, legge le foto e fa da coach. Si paga a consumo sul tuo account Anthropic, circa 1 centesimo al giorno con un uso normale. La chiave resta nel portachiavi dell'iPhone.")
                 }
                 JevSection()
                 if FoodAI.isReady || hasKey {

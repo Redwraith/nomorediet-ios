@@ -145,58 +145,6 @@ enum ShortcutHealth {
     }
 }
 
-/// Shortcuts action: Health values in, nothing opened. Every field takes the output of "Trova campioni di Salute"
-/// directly (a list of samples, read as numbers) or a single number: the app adds up counts (steps, kcal, km,
-/// minutes, flights), averages rates (heart rate, HRV) and keeps the latest reading (weight, body fat, VO2 max).
-struct SendHealthIntent: AppIntent {
-    static var title: LocalizedStringResource = "Invia dati Salute a Tempra"
-    static var description = IntentDescription(
-        "Passa a Tempra i dati di Apple Salute di oggi. In ogni campo metti il risultato di \"Trova campioni di Salute\" (data di inizio: oggi).")
-    static var openAppWhenRun = false
-
-    @Parameter(title: "Passi") var steps: [Double]?
-    @Parameter(title: "Calorie attive (kcal)") var activeKcal: [Double]?
-    @Parameter(title: "Calorie a riposo (kcal)") var basalKcal: [Double]?
-    @Parameter(title: "Peso (kg)") var weightKg: [Double]?
-    @Parameter(title: "Ore di sonno") var sleepHours: [Double]?
-    @Parameter(title: "Distanza (km)") var km: [Double]?
-    @Parameter(title: "Minuti di esercizio") var exerciseMin: [Double]?
-    @Parameter(title: "Battito a riposo") var restingHR: [Double]?
-    @Parameter(title: "Battito medio") var heartRate: [Double]?
-    @Parameter(title: "HRV (ms)") var hrv: [Double]?
-    @Parameter(title: "VO2 max") var vo2max: [Double]?
-    @Parameter(title: "Grasso corporeo (%)") var bodyFat: [Double]?
-    @Parameter(title: "Piani saliti") var flights: [Double]?
-
-    @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        typealias A = ShortcutHealth.Aggregate
-        let values: [String: Double?] = [
-            "steps": A.sum(steps), "activeKcal": A.sum(activeKcal), "basalKcal": A.sum(basalKcal),
-            "km": A.sum(km), "exerciseMin": A.sum(exerciseMin), "flights": A.sum(flights),
-            "sleepHours": A.sleep(sleepHours), "heartRate": A.mean(heartRate), "hrv": A.mean(hrv),
-            "restingHR": A.latest(restingHR), "weightKg": A.latest(weightKg), "vo2max": A.latest(vo2max),
-            "bodyFat": A.latest(bodyFat).map { $0 < 1 ? $0 * 100 : $0 },
-        ]
-        let received = values.compactMapValues { $0 }
-        guard !received.isEmpty else {
-            DebugLog.shared.add("error", "health", "Comando rapido senza dati: nessun campo collegato")
-            return .result(dialog: "Tempra non ha ricevuto dati: tocca i campi dell'azione (Passi, Calorie…) e scegli il risultato di \"Trova campioni di Salute\".")
-        }
-        ShortcutHealth.record(day: DayId.today, values: values)
-        Sync.applyHealth(ShortcutHealth.result(), context: nil)
-        HealthCache.shared.status = ShortcutHealth.statusText
-        DebugLog.shared.add("info", "health", "Dati Salute ricevuti da Comandi rapidi: \(received)")
-        var parts: [String] = []
-        if let v = received["steps"] { parts.append("\(Int(v)) passi") }
-        if let v = received["activeKcal"] { parts.append("\(Int(v)) kcal attive") }
-        if let v = received["weightKg"] { parts.append(String(format: "%.1f kg", v).replacingOccurrences(of: ".", with: ",")) }
-        let others = received.count - parts.count
-        if others > 0 { parts.append("\(others) altri valori") }
-        return .result(dialog: IntentDialog(stringLiteral: "Ricevuto: " + parts.joined(separator: ", ") + "."))
-    }
-}
-
 extension ShortcutHealth {
     /// How a list of Health samples becomes one value for the day.
     enum Aggregate {

@@ -44,7 +44,10 @@ struct WorkoutTab: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    LevelStrip()
                     todayCard
+                    SayWorkoutCard()
+                    PlanChatCard()
                     if plan.isCustom { autoCard } else { waveCard }
                     planSourceCard
                     ForEach(WorkoutPlan.days) { day in
@@ -187,38 +190,12 @@ struct WorkoutTab: View {
 
     private var planSourceCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Picker("Scheda", selection: $plan.source) {
-                Text("Calendario").tag(PlanStore.Source.calendar)
-                Text("Tempra").tag(PlanStore.Source.nomorediet)
-                Text("La mia").tag(PlanStore.Source.custom)
-            }
-            .pickerStyle(.segmented)
             Button { showBuilder = true } label: {
-                Label(plan.customDays.isEmpty ? "Costruisci la mia scheda" : "Modifica la mia scheda", systemImage: "slider.horizontal.3")
+                Label("Modifica la scheda a mano", systemImage: "slider.horizontal.3")
                     .frame(maxWidth: .infinity)
             }
-            .glassProminentButton()
+            .glassButton()
             .accessibilityIdentifier("plan-builder")
-            if plan.source == .custom && plan.customDays.isEmpty {
-                Text("Non hai ancora una tua scheda: costruiscila, intanto vedi quella di Tempra.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            if plan.source == .calendar {
-                HStack {
-                    Text(plan.importedAt.map { "Aggiornata dal Calendario il \($0.formatted(date: .abbreviated, time: .shortened))" }
-                         ?? "Scheda Ciclo 2 dal tuo Google Calendar")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button {
-                        syncing = true
-                        Task { syncMessage = await plan.syncFromCalendar(); syncing = false }
-                    } label: {
-                        if syncing { ProgressView() } else { Label("Aggiorna", systemImage: "arrow.triangle.2.circlepath") }
-                    }
-                    .glassButton().controlSize(.small)
-                }
-                if let syncMessage { Text(syncMessage).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-            }
         }
         .padding(14)
         .glassCard(18)
@@ -328,6 +305,7 @@ struct WorkoutDayView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 equipmentCard
+                SayWorkoutCard()
                 ForEach(day.blocks) { block in
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(alignment: .firstTextBaseline) {

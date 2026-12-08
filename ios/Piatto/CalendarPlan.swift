@@ -56,6 +56,10 @@ final class PlanStore: ObservableObject {
             calendarDays = CalendarProgram.ciclo2.compactMap { PlanParser.day(title: $0.title, description: $0.text) }
             cycle = PlanParser.cycle(from: CalendarProgram.ciclo2.first?.text ?? "", year: 2026, name: "Ciclo 2") ?? .ciclo2
         }
+        // 5.3: one plan only. The first time, the plan in use (Calendar or Tempra) becomes "La mia scheda",
+        // which the user and the AI then change freely.
+        if customDays.isEmpty { customDays = days }
+        source = .custom
     }
 
     /// Reads the plan from the Calendar app: events of the last 3 weeks and next 3 weeks with "1A)" lines.

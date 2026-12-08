@@ -53,6 +53,8 @@ struct RootView: View {
                 OnboardingView()
             }
         }
+        .overlay(alignment: .top) { GameFXOverlay() }
+        .animation(.timingCurve(0.65, 0, 0.35, 1, duration: 0.3), value: app.tab)
         .safeAreaInset(edge: .top) {
             if updates.showBanner, let release = updates.available { UpdateBanner(release: release) }
         }

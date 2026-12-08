@@ -17,6 +17,9 @@ struct ChatMessage: Identifiable, Codable, Equatable {
     var pending: [ToldSets]? = nil
     /// "salvate" or "annullate" once the user has answered.
     var resolution: String? = nil
+    /// A change to the workout plan proposed by the AI, waiting for "Applica".
+    var planDays: [WorkoutDay]? = nil
+    var planChanges: [String]? = nil
 }
 
 /// One exercise as told by the user.
@@ -66,6 +69,26 @@ final class CoachChat: ObservableObject {
         thinking = true
         defer { thinking = false }
 
+        // Jev (or keywords) decides first what the message is about, so Claude gets only the request it needs.
+        switch await ChatIntent.classify(text) {
+        case .plan:
+            do {
+                let p = try await PlanAI.propose(text)
+                messages.append(ChatMessage(fromUser: false, text: p.reply.isEmpty ? "Ecco la modifica alla scheda:" : p.reply,
+                                            planDays: p.changes.isEmpty ? nil : p.days, planChanges: p.changes))
+            } catch {
+                messages.append(ChatMessage(fromUser: false, text: "Non riesco a cambiare la scheda adesso: " + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)))
+            }
+            save()
+            return
+        case .food:
+            messages.append(ChatMessage(fromUser: false, text: await Self.logFood(text, context: context)))
+            save()
+            return
+        case .sets, .question:
+            break
+        }
+
         let situation = CoachContext.text(context: context)
         var reply: String
         var told: [ToldSets]
@@ -97,6 +120,39 @@ final class CoachChat: ObservableObject {
             messages[i].resolution = "annullate"
         }
         save()
+    }
+
+    /// The user applied (or rejected) a proposed plan change.
+    func resolvePlan(_ id: UUID, apply: Bool) {
+        guard let i = messages.firstIndex(where: { $0.id == id }), let days = messages[i].planDays, messages[i].resolution == nil else { return }
+        if apply {
+            PlanAI.apply(PlanAI.Proposal(reply: "", days: days, changes: messages[i].planChanges ?? []))
+            messages[i].resolution = "applicata"
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        } else {
+            messages[i].resolution = "annullata"
+        }
+        save()
+    }
+
+    /// Food told to the coach goes straight into today's diary, in the meal of the moment.
+    static func logFood(_ text: String, context: ModelContext) async -> String {
+        do {
+            let result = try await MealRecognizer.recognize(MealRecognizer.Input(text: text), foods: FoodDatabase.foods)
+            let slot = await MealSlotChooser.choose([text]).first.flatMap { $0 } ?? MealSlot.now
+            var kcal = 0.0
+            for item in result.items where item.grams > 0 {
+                context.insert(FoodEntry(day: DayId.today, slot: slot, name: item.name, grams: item.grams.rounded(), per100: item.per100))
+                kcal += item.per100.kcal * item.grams / 100
+            }
+            guard kcal > 0 || !result.items.isEmpty else { return "Non ho capito cosa hai mangiato: dimmi alimenti e quantità." }
+            Sync.afterFoodChange(context: context, day: DayId.today)
+            Hero.award(.food)
+            return "Aggiunto a \(slot.title): " + result.items.map { "\($0.name) \(Int($0.grams)) g" }.joined(separator: ", ")
+                + " · \(kcal.it()) kcal. Puoi correggere i grammi in Oggi."
+        } catch {
+            return "Non sono riuscito ad aggiungerlo: " + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+        }
     }
 
     /// Keeps only sets that the message really describes: it must contain numbers, the set's numbers, and a word of
@@ -287,7 +343,6 @@ enum CoachAI {
         let body: [String: Any] = [
             "model": FoodAI.model,
             "max_tokens": 4000,
-            "fallbacks": "default",
             "system": [["type": "text", "text": system], ["type": "text", "text": "DATI DI OGGI:\n" + situation]],
             "output_config": ["effort": "low", "format": ["type": "json_schema", "schema": schema(gemini: false)]],
             "messages": messages,
@@ -298,7 +353,6 @@ enum CoachAI {
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.setValue(key, forHTTPHeaderField: "x-api-key")
         request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-        request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let guardian = AIGuard.shared
@@ -510,6 +564,7 @@ struct CoachChatView: View {
                 Text(m.text)
                     .textSelection(.enabled)
                 if let pending = m.pending { setsCard(m, pending) }
+                if let days = m.planDays { planCard(m, days) }
             }
             .font(.body)
             .padding(.horizontal, 14).padding(.vertical, 10)
@@ -518,6 +573,26 @@ struct CoachChatView: View {
             .contextMenu { if !m.fromUser { Button("Ascolta") { chat.speak(m.text) } } }
             if !m.fromUser { Spacer(minLength: 40) }
         }
+    }
+
+    /// A plan change proposed by the AI: applied only after "Applica".
+    private func planCard(_ m: ChatMessage, _ days: [WorkoutDay]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(m.resolution == "applicata" ? "Scheda aggiornata" : m.resolution == "annullata" ? "Scheda non cambiata" : "Applico alla scheda?",
+                  systemImage: m.resolution == "applicata" ? "checkmark.circle.fill" : "list.bullet.clipboard")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(m.resolution == "annullata" ? .secondary : Theme.accent)
+            ForEach(m.planChanges ?? [], id: \.self) { Text("• " + $0).font(.subheadline) }
+            if m.resolution == nil {
+                HStack {
+                    Button("Applica") { chat.resolvePlan(m.id, apply: true) }.glassProminentButton()
+                    Button("No") { chat.resolvePlan(m.id, apply: false) }.glassButton()
+                }
+                .controlSize(.small)
+            }
+        }
+        .padding(10)
+        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
     }
 
     /// Sets understood from the message: saved only after "Salva".

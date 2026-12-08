@@ -37,6 +37,15 @@ python3 scripts/iphone/wda.py up
 4. In un altro terminale, nella cartella del repo: `python scripts\iphone\wda.py devices`, poi `up`.
    `up` trova WebDriverAgent da solo anche se SideStore gli ha cambiato il bundle id.
 
+**Installazione di WebDriverAgent.ipa su Windows: usa Sideloadly, non Impactor.** Impactor (7/12/2026)
+non firma il pacchetto `PlugIns/WebDriverAgentRunner.xctest` e il runner muore con "missing code
+signature". Toccare l'icona sul telefono non fa niente: è normale, lo avvia `wda.py up`.
+
+**Via Wi-Fi (provato il 7/12/2026: screenshot e swipe funzionanti, iPhone 15 Pro, iOS 27.2.1):** se l'iPhone è già
+stato abbinato col cavo ed è sulla stessa rete del PC, `wda.py` lo trova anche senza cavo
+(`usbmux list --network`). Telefono sbloccato o in carica. Da fuori casa: Remote Control dell'app
+Claude sul PC acceso.
+
 Se `up` non parte, il messaggio dice quale pezzo manca (cavo, Autorizza, immagine sviluppatore,
 WebDriverAgent). Puoi incollarlo a Claude.
 

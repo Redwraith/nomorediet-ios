@@ -102,12 +102,16 @@ def pmd3(*args, timeout=30):
 
 
 def list_devices():
-    rc, out = pmd3("usbmux", "list", "--usb", timeout=20)
-    try:
-        start = out.index("[")
-        return json.loads(out[start:])
-    except (ValueError, json.JSONDecodeError):
-        return []
+    """USB first; with none on the cable, the phones paired for Wi-Fi sync on the same network."""
+    for args in (("--usb",), ("--network",)):
+        rc, out = pmd3("usbmux", "list", *args, timeout=20)
+        try:
+            devs = json.loads(out[out.index("["):])
+        except (ValueError, json.JSONDecodeError):
+            devs = []
+        if devs:
+            return devs
+    return []
 
 
 def resolve_udid():
@@ -585,5 +589,6 @@ def main(argv):
 
 if __name__ == "__main__":
     import signal
-    signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # `wda.py els | head` must not traceback
+    if hasattr(signal, "SIGPIPE"):  # not on Windows
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # `wda.py els | head` must not traceback
     sys.exit(main(sys.argv))
