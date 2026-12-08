@@ -265,8 +265,8 @@ struct WorkoutDayView: View {
 
     /// Mark what is busy in the gym; one tap swaps today's exercises that need it.
     private var equipmentCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Attrezzi occupati adesso").font(.headline)
+        DisclosureGroup(busy.isEmpty ? "Attrezzi occupati? Segnali qui" : "Attrezzi occupati: \(busy.count)") {
+          VStack(alignment: .leading, spacing: 10) {
             EquipmentChips(busy: $busy)
             if !busy.isEmpty {
                 Button {
@@ -280,7 +280,10 @@ struct WorkoutDayView: View {
                 .accessibilityIdentifier("equip-adapt")
             }
             if let adaptMessage { Text(adaptMessage).font(.caption).foregroundStyle(.secondary) }
+          }
+          .padding(.top, 8)
         }
+        .font(.subheadline.weight(.semibold))
         .padding(14)
         .glassCard(18)
         .onChange(of: busy) { _, _ in swaps += 1; adaptMessage = nil }
@@ -307,37 +310,8 @@ struct WorkoutDayView: View {
                 equipmentCard
                 SayWorkoutCard()
                 ForEach(day.blocks) { block in
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(block.exercises.count > 1 ? "Jump set \(block.label)" : "Esercizio \(block.label)").font(.title3.bold())
-                            Spacer(minLength: 8)
-                            // tap the rest time to start the timer
-                            Button {
-                                timer.start(seconds: block.restSeconds, next: ExerciseSwaps.resolved(block.exercises[0]).name)
-                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                            } label: {
-                                Label("\(block.restSeconds) s", systemImage: "timer")
-                                    .font(.subheadline.weight(.semibold)).fixedSize()
-                                    .padding(.horizontal, 10).padding(.vertical, 5)
-                                    .background(Theme.accent.opacity(0.18), in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(Theme.accent)
-                            .accessibilityLabel("Avvia il recupero di \(block.restSeconds) secondi")
-                            .accessibilityIdentifier("rest-start-\(block.label)")
-                        }
-                        Text(block.exercises.count > 1
-                             ? "Alterna \(block.label)1 e \(block.label)2: una serie dell'uno, \(block.restSeconds) s di recupero, una serie dell'altro."
-                             : "\(block.restSeconds) s di recupero tra una serie e l'altra.")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        ForEach(Array(block.exercises.enumerated()), id: \.element.id) { index, original in
-                            let exercise = ExerciseSwaps.resolved(WorkoutPlan.prescribed(original, phase: phase))
-                            let partner = ExerciseSwaps.resolved(block.exercises[(index + 1) % block.exercises.count])
-                            ExerciseCard(label: "\(block.label)\(index + 1)", original: original, exercise: exercise, rest: block.restSeconds,
-                                         next: partner, note: PlanStore.shared.isCustom ? nil : Progression.note(Progression.apply(original, phase: phase), phase: phase)) { swaps += 1 }
-                                .id("\(original.name)-\(swaps)")
-                        }
-                    }
+                    SessionBlockCard(block: block, phase: phase) { swaps += 1 }
+                        .id("\(block.label)-\(swaps)")
                 }
                 Text("\(progress.done) di \(progress.total) serie fatte")
                     .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)

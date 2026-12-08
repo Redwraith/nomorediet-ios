@@ -47,11 +47,13 @@ struct SayWorkoutCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Ho capito:").font(.subheadline.weight(.semibold))
                     ForEach(Array(pending.enumerated()), id: \.offset) { _, item in
-                        Text("• \(item.exercise.capitalized): \(item.sets) × \(item.reps)" + (item.kg > 0 ? " con \(item.kg.it(1)) kg" : " a corpo libero"))
+                        Text("• \(ExerciseSwaps.match(item.exercise) ?? item.exercise.capitalized): "
+                             + (item.repsList.map { "\($0.count) serie da " + $0.map(String.init).joined(separator: ", ") } ?? "\(item.sets) × \(item.reps)")
+                             + (item.kg > 0 ? " con \(item.kg.it(1)) kg" : " a corpo libero"))
                             .font(.subheadline)
                     }
                     HStack {
-                        Button("Annulla", role: .cancel) { pending = []; message = nil }.glassButton()
+                        Button("Annulla", role: .cancel) { pending = []; message = nil; text = "" }.glassButton()
                         Spacer()
                         Button { save() } label: { Label("Salva", systemImage: "checkmark") }
                             .glassProminentButton()

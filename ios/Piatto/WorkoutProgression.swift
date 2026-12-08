@@ -350,7 +350,14 @@ enum ExerciseSwaps {
 
     /// Plan exercise or known alternative whose name best matches free text ("panca", "lat"): used by the coach chat.
     static func match(_ text: String) -> String? {
+        // the exercises of the plan as done today come first, so "panca" lands on the plan's bench press
+        let plan = WorkoutPlan.days.flatMap { $0.blocks.flatMap { $0.exercises.map { resolved($0).name } } }
+        if let hit = best(text, among: plan) { return hit }
         let all = WorkoutPlan.days.flatMap { $0.blocks.flatMap { $0.exercises.flatMap { [$0.name] + $0.busy } } } + options.values.joined().map(\.name)
+        return best(text, among: all)
+    }
+
+    private static func best(_ text: String, among all: [String]) -> String? {
         let words = FoodDatabase.normalize(text).split(whereSeparator: { !$0.isLetter }).map(String.init).filter { $0.count > 2 }
         guard !words.isEmpty else { return nil }
         var best: (String, Int)?

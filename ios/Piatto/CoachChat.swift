@@ -29,6 +29,8 @@ struct ToldSets: Equatable, Codable {
     var sets: Int
     var reps: Int
     var rir: Int?
+    /// Reps of each set when they differ ("una da 10, una da 7, poi 6 e 6"); nil when all sets have `reps`.
+    var repsList: [Int]? = nil
 }
 
 // MARK: - Store
@@ -178,11 +180,13 @@ final class CoachChat: ObservableObject {
         var out: [String] = []
         for item in told where item.sets > 0 && item.reps > 0 {
             let name = ExerciseSwaps.match(item.exercise) ?? item.exercise.capitalized
+            let reps = item.repsList ?? []
             let existing = (try? context.fetch(FetchDescriptor<SetLog>(predicate: #Predicate { $0.day == today && $0.exercise == name })))?.count ?? 0
             for i in 0..<min(item.sets, 10) {
-                context.insert(SetLog(day: today, exercise: name, index: existing + i + 1, reps: item.reps, kg: item.kg, rir: item.rir ?? 2))
+                context.insert(SetLog(day: today, exercise: name, index: existing + i + 1, reps: i < reps.count ? reps[i] : item.reps,
+                                      kg: item.kg, rir: item.rir ?? 2))
             }
-            out.append("\(name) \(item.kg > 0 ? "\(item.kg.it(1)) kg " : "")\(item.sets)×\(item.reps)")
+            out.append("\(name) \(item.kg > 0 ? "\(item.kg.it(1)) kg " : "")" + (reps.isEmpty ? "\(item.sets)×\(item.reps)" : reps.map(String.init).joined(separator: "-")))
         }
         if !out.isEmpty {
             let infos = (try? context.fetch(FetchDescriptor<DayInfo>(predicate: #Predicate { $0.day == today }))) ?? []
@@ -459,7 +463,11 @@ struct CoachSet {
 /// "panca 60 kg 4x8", "squat 80kg 3 serie da 10", "lat machine 50 chili 4 serie 12 ripetizioni".
 enum WorkoutTextParser {
     static func parse(_ text: String) -> [ToldSets] {
-        let normalized = FoodDatabase.normalize(text).replacingOccurrences(of: ",", with: ".")
+        var normalized = FoodDatabase.normalize(text).replacingOccurrences(of: ",", with: ".")
+        normalized = Self.digits(normalized)
+        // "4 serie, una da 10, l'altra da 7 e l'ultima da 6" is one exercise: keep its pieces together
+        normalized = normalized.replacingOccurrences(of: "(\\.|\\s)\\s*(e\\s+)?(?=(una|l\\s?altra|altra|l\\s?ultima|ultima|la seconda|seconda|terza|quarta|quinta|poi da)\\b)",
+                                                    with: " ", options: .regularExpression)
         let chunks = normalized.components(separatedBy: CharacterSet(charactersIn: ";\n")).flatMap { $0.components(separatedBy: " poi ") }
             .flatMap { $0.components(separatedBy: ". ") }.flatMap { $0.components(separatedBy: " e ") }
         return chunks.compactMap(parseOne)
@@ -475,6 +483,17 @@ enum WorkoutTextParser {
         if let m = first("(\\d+)\\s*[x×]\\s*(\\d+)"), m.count == 2 { sets = Int(m[0]) ?? 0; reps = Int(m[1]) ?? 0 }
         if sets == 0, let m = first("(\\d+)\\s*serie"), let s = Int(m[0]) { sets = s }
         if reps == 0, let m = first("(?:da|di|x)\\s*(\\d+)\\s*(?:ripetizioni|rip|reps)?") ?? first("(\\d+)\\s*(?:ripetizioni|rip|reps)"), let r = Int(m[0]) { reps = r }
+        // a different number of reps per set: every "da N" after the sets
+        var list: [Int] = []
+        if let re = try? NSRegularExpression(pattern: "(?:da|di)\\s*(\\d{1,2})(?!\\s*(?:kg|chili|kili|\\.\\d))") {
+            for m in re.matches(in: chunk, range: NSRange(chunk.startIndex..., in: chunk)) {
+                if let r = Range(m.range(at: 1), in: chunk), let v = Int(chunk[r]), v > 0, v <= 50 { list.append(v) }
+            }
+        }
+        if list.count >= 2 {
+            sets = max(sets, list.count)
+            reps = list.max() ?? reps
+        }
         guard sets > 0, reps > 0 else { return nil }
         let kg = first("(\\d+(?:\\.\\d+)?)\\s*(?:kg|chili|chilogrammi|kili)").flatMap { Double($0[0]) } ?? 0
         let rir = first("rir\\s*(\\d)").flatMap { Int($0[0]) }
@@ -482,7 +501,22 @@ enum WorkoutTextParser {
         let name = chunk.prefix { !$0.isNumber }.replacingOccurrences(of: "ho fatto", with: "").replacingOccurrences(of: "oggi", with: "")
             .trimmingCharacters(in: .whitespacesAndPunctuation)
         guard !name.isEmpty else { return nil }
-        return ToldSets(exercise: name, kg: kg, sets: sets, reps: reps, rir: rir)
+        var told = ToldSets(exercise: name, kg: kg, sets: sets, reps: reps, rir: rir)
+        if list.count >= 2 { told.repsList = Array(list.prefix(sets)) }
+        return told
+    }
+
+    /// Spoken numbers as digits: "quattro serie da dieci" → "4 serie da 10".
+    static func digits(_ text: String) -> String {
+        let words = ["uno": 1, "una": 1, "due": 2, "tre": 3, "quattro": 4, "cinque": 5, "sei": 6, "sette": 7, "otto": 8, "nove": 9,
+                     "dieci": 10, "undici": 11, "dodici": 12, "tredici": 13, "quattordici": 14, "quindici": 15, "sedici": 16,
+                     "diciassette": 17, "diciotto": 18, "diciannove": 19, "venti": 20, "trenta": 30, "quaranta": 40, "cinquanta": 50,
+                     "sessanta": 60, "settanta": 70, "ottanta": 80, "novanta": 90, "cento": 100]
+        return text.split(separator: " ", omittingEmptySubsequences: false).map { w in
+            // "una" stays a word when it starts a set ("una da 10")
+            if w == "una" { return String(w) }
+            return words[String(w)].map(String.init) ?? String(w)
+        }.joined(separator: " ")
     }
 }
 

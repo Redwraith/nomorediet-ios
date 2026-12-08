@@ -1,5 +1,11 @@
 # Tempra — Novità
 
+## 5.4
+- Seduta più semplice: ogni jump set è una sola scheda con una riga per esercizio (obiettivo di oggi, serie fatte, kg e ripetizioni) e un solo pulsante "Serie N fatta: A1 + A2", che salva la serie di entrambi e fa partire il recupero. Le spiegazioni dell'esercizio si aprono con (i); gli attrezzi occupati stanno in un riquadro che si apre.
+- "Cosa hai fatto?" salva le serie sull'esercizio della tua scheda (prima "panca" finiva su un esercizio con un altro nome e la scheda non lo vedeva).
+- Ripetizioni diverse per ogni serie: "4 serie, una da 10, l'altra da 7, l'altra da 6 e l'ultima da 6" salva 10, 7, 6 e 6. Capisce anche i numeri detti a voce ("quattro serie da sette").
+- Annulla svuota il campo.
+
 ## 5.3
 - Una sola AI: Claude Haiku 5.5 con la tua chiave API (circa 1 centesimo al giorno con un uso normale). Tolti Gemini, Groq, GLM, DeepSeek e la scelta automatica; Jev resta e decide prima di che cosa parla un messaggio, così Claude riceve solo la richiesta che serve.
 - Una sola scheda di allenamento: la scheda che usavi diventa "La mia scheda". Si modifica a mano o chiedendolo all'AI, in Allenamento ("Cambia la scheda con l'AI") o dal Coach: scrivi o detta per esempio "togli lo stacco, metti leg press 4x10, la panca è occupata", vedi cosa cambia e tocchi Applica. Rispetta gli attrezzi segnati come occupati e puoi tornare alla scheda di prima.

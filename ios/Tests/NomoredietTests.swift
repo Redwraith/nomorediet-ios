@@ -884,6 +884,17 @@ final class GroqProviderTests: XCTestCase {
 
 @MainActor
 final class AIRouterTests: XCTestCase {
+    func testDifferentRepsPerSet() {
+        let told = WorkoutTextParser.parse("panca 38 kg 4 serie, una da 10, l'altra da 7, l'altra da 6 e l'ultima da 6")
+        XCTAssertEqual(told.count, 1)
+        XCTAssertEqual(told.first?.sets, 4)
+        XCTAssertEqual(told.first?.repsList, [10, 7, 6, 6])
+        XCTAssertEqual(told.first?.kg, 38)
+        let spoken = WorkoutTextParser.parse("panca trentotto kg quattro serie da sette")
+        XCTAssertEqual(spoken.first?.sets, 4)
+        XCTAssertEqual(spoken.first?.reps, 7)
+    }
+
     func testOnlyClaudeHaikuIsUsed() {
         for task in AITask.allCases {
             XCTAssertEqual(AIRouter.preference(for: task), [.claude])
