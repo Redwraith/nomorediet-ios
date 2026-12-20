@@ -166,5 +166,62 @@ final class NomoredietUITests: XCTestCase {
             app.buttons["workout-next"].tap()
         }
     }
+
+    /// Scrolls until a button or link with this label is on screen, then taps it.
+    @discardableResult
+    private func scrollTap(_ label: String, swipes: Int = 8) -> Bool {
+        for _ in 0...swipes {
+            let b = app.buttons[label].firstMatch
+            if b.exists && b.isHittable { b.tap(); return true }
+            let t = app.staticTexts[label].firstMatch
+            if t.exists && t.isHittable { t.tap(); return true }
+            app.swipeUp()
+        }
+        return false
+    }
+
+    private func goBack() {
+        let back = app.buttons["BackButton"]
+        if back.exists { back.tap() } else { app.navigationBars.buttons.element(boundBy: 0).tap() }
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+    }
+
+    /// 5.7: Profilo → Anello e occhiali and every screen under it, plus the simulated wrist filling a test plan.
+    func test6_Sensori() {
+        tab("tab-profilo", "Profilo")
+        XCTAssertTrue(scrollTap("Anello e occhiali"))
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        shot("40-sensori")
+        app.swipeUp()
+        shot("41-sensori-2")
+        app.swipeUp()
+        shot("42-sensori-3")
+        app.swipeDown(); app.swipeDown(); app.swipeDown()
+
+        if scrollTap("Prova senza dispositivi") {
+            RunLoop.current.run(until: Date().addingTimeInterval(2))
+            shot("43-demo")
+            let start = app.buttons["sensor-demo-start"]
+            if start.waitForExistence(timeout: 5) {
+                start.tap()
+                RunLoop.current.run(until: Date().addingTimeInterval(12))
+                shot("44-demo-in-corso")
+                RunLoop.current.run(until: Date().addingTimeInterval(30))
+                shot("45-demo-fatta")
+                app.swipeUp()
+                shot("46-demo-fatta-2")
+            }
+            goBack()
+        }
+        app.swipeDown(); app.swipeDown(); app.swipeDown()
+        for (label, name) in [("Prova una serie", "47-prova-serie"), ("Quanto è preciso", "48-precisione"), ("Previsto e fatto", "49-previsto-fatto")] {
+            if scrollTap(label) {
+                RunLoop.current.run(until: Date().addingTimeInterval(2))
+                shot(name)
+                goBack()
+                app.swipeDown(); app.swipeDown(); app.swipeDown()
+            }
+        }
+    }
 }
 
