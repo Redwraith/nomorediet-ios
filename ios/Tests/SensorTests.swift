@@ -198,7 +198,7 @@ final class AutoSetsTests: XCTestCase {
         let auto: AutoSets
         let sources: [FeedSource]
         let day: WorkoutDay
-        var context: ModelContext { container.mainContext }
+        @MainActor var context: ModelContext { container.mainContext }
 
         @MainActor var logs: [SetLog] {
             (try? container.mainContext.fetch(FetchDescriptor<SetLog>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
