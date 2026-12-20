@@ -14,3 +14,6 @@ xcuserdata/
 ios/Piatto/Data/
 iphone-runs/
 __pycache__/
+# raw recordings of the ring: personal data, they stay on this PC
+registrazioni/
+*.sqlite

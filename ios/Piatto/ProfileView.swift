@@ -157,6 +157,8 @@ struct ProfileTab: View {
                     NavigationLink { GymSettingsView() } label: {
                         LabeledContent { Text(GymMonitor.shared.gym?.name ?? "Non impostata") } label: { Label("Palestra", systemImage: "mappin.and.ellipse") }
                     }
+                    NavigationLink { SensorsView() } label: { Label("Anello e occhiali", systemImage: "sensor.tag.radiowaves.forward") }
+                        .accessibilityIdentifier("sensors")
                     Toggle("Modalità semplice (pulsanti grandi)", isOn: $store.profile.simpleMode)
                     Toggle("Apple Salute", isOn: $store.profile.useHealth)
                         .onChange(of: store.profile.useHealth) { _, on in if on { Sync.importHealth(context: context) } }

@@ -80,6 +80,7 @@ struct RootView: View {
             Button("OK", role: .cancel) {}
         } message: { Text(healthMessage ?? "") }
         .onAppear(perform: handlePending)
+        .task { MealInbox.shared.watchNetwork() }
         .onReceive(NotificationCenter.default.publisher(for: .piattoPendingAction)) { _ in handlePending() }
         .onReceive(NotificationCenter.default.publisher(for: .piattoShowDebug)) { _ in app.sheet = .debug }
         .onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { _ in app.sheet = .debug }
@@ -91,6 +92,11 @@ struct RootView: View {
             Sync.afterFoodChange(context: context, day: DayId.today)
             FoodUpdater.updateIfNeeded()
             Task { await updates.checkIfNeeded() }
+            // new photos from the glasses' album, then the ones that were waiting for a connection
+            Task {
+                await MealInbox.shared.refresh()
+                MealInbox.shared.saveReady(context: context)
+            }
         }
     }
 

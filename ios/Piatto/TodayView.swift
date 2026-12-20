@@ -61,6 +61,7 @@ struct TodayView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .accessibilityIdentifier("week-budget")
                         ReviewBanner(open: $showReview)
+                        MealInboxBanner()
                     }
                     SayMealCard()
                     otherWays

@@ -1,6 +1,39 @@
 import SwiftData
 import SwiftUI
 
+/// Today's load of an exercise: the automatic progression when there is history, else an estimate of what the user can lift.
+struct StartLoad: Equatable {
+    var kg: Double
+    var reps: Int
+    var estimated: Bool
+}
+
+enum LoadAdvisor {
+    /// `logs` in the order the sets were done. Only the days with this exercise are read.
+    static func start(_ e: Exercise, dayName: String, logs: [SetLog], profile: Profile = ProfileStore.shared.profile) -> StartLoad {
+        let days = Set(logs.filter { $0.exercise == e.name }.map(\.day))
+        let same = logs.filter { days.contains($0.day) }.map { (day: $0.day, exercise: $0.exercise, kg: $0.kg, reps: $0.reps) }
+        let t = AutoProgress.target(e, history: WorkoutPlan.history(of: e.name, dayName: dayName, logs: same))
+        let reps = t.kind == .first ? (e.minReps + e.maxReps) / 2 : t.reps
+        if t.kind != .first, t.kg > 0 { return StartLoad(kg: t.kg, reps: reps, estimated: false) }
+        let own = logs.filter { $0.exercise == e.name }.map { (kg: $0.kg, reps: $0.reps) }
+        let s = Strength.suggest(e, reps: reps, logs: own, bodyKg: profile.weightKg, female: profile.sex == .donna)
+        return StartLoad(kg: s.kg, reps: reps, estimated: s.estimated)
+    }
+}
+
+enum SetLogger {
+    /// What follows a set, pressed or counted by itself: the day is a training day, the creatine reminder knows.
+    @MainActor static func reward(context: ModelContext) {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Hero.award(.workout)
+        Supplements.markTrained()
+        let day = DayId.today
+        let infos = (try? context.fetch(FetchDescriptor<DayInfo>(predicate: #Predicate { $0.day == day }))) ?? []
+        if let info = infos.first { info.kind = .training } else { context.insert(DayInfo(day: day, kind: .training)) }
+    }
+}
+
 /// One block of the session (a single exercise, or a jump set of two) in a compact card:
 /// one row per exercise with today's target, the sets done and the kg / reps fields, and ONE button
 /// "Serie N fatta" that records the set of every exercise of the block, then starts the rest.
@@ -24,10 +57,11 @@ struct SessionBlockCard: View {
     @State private var editing: SetLog?
     @State private var adjust = 0
     /// Today's load of each exercise: worked out once, sets done today do not change it.
-    @State private var starts: [String: Start] = [:]
+    @State private var starts: [String: StartLoad] = [:]
     /// Exercises whose load came down after the last set, with the reason to show.
     @State private var lowered: [String: String] = [:]
-    @ObservedObject private var profile = ProfileStore.shared
+    @ObservedObject private var auto = AutoSets.shared
+    @ObservedObject private var sensors = SensorStore.shared
 
     private var exercises: [(original: Exercise, today: Exercise)] {
         block.exercises.map { ($0, ExerciseSwaps.resolved(SessionRules.apply($0, block: index, phase: phase, adjust: adjust))) }
@@ -37,14 +71,6 @@ struct SessionBlockCard: View {
         allLogs.filter { $0.exercise == name }.sorted { $0.createdAt < $1.createdAt }
     }
     private func today(_ name: String) -> [SetLog] { logs(name).filter { $0.day == DayId.today } }
-
-    /// Today's target from the sessions done so far. Only the days with this exercise are read.
-    private func target(_ e: Exercise) -> AutoProgress.Target {
-        let days = Set(allLogs.filter { $0.exercise == e.name }.map(\.day))
-        let all = allLogs.filter { days.contains($0.day) }.sorted { $0.createdAt < $1.createdAt }
-            .map { (day: $0.day, exercise: $0.exercise, kg: $0.kg, reps: $0.reps) }
-        return AutoProgress.target(e, history: WorkoutPlan.history(of: e.name, dayName: dayName, logs: all))
-    }
 
     private func done(_ i: Int) -> Int { today(exercises[i].today.name).count }
     /// Every set planned for today is done.
@@ -106,6 +132,17 @@ struct SessionBlockCard: View {
             adjust = SessionRules.adjustment(day: dayName, block: block.label)
             prefill()
         }
+        // the load in the field is the one written by the automatic count, and the other way round
+        .onChange(of: kg) { _, values in
+            for (i, value) in values.enumerated() where i < exercises.count {
+                if let v = value.italianDouble { auto.typed(exercises[i].today.name, kg: v) }
+            }
+        }
+        .onChange(of: auto.loads) { _, loads in
+            for i in exercises.indices where i < kg.count {
+                if let v = loads[exercises[i].today.name], kg[i].italianDouble != v { kg[i] = v.it(1) }
+            }
+        }
         .sheet(item: $editing) { SetEditSheet(set: $0).presentationDetents([.medium]) }
         .sheet(item: $swapping) { e in
             let original = exercises.first { $0.today.name == e.name }?.original ?? e
@@ -147,9 +184,11 @@ struct SessionBlockCard: View {
                     HStack(spacing: 6) {
                         ForEach(done) { set in
                             Button { editing = set } label: {
-                                Text("\(set.kg.it(1))×\(set.reps)").font(.caption.monospacedDigit())
+                                // "?" = counted by a sensor and still to be checked
+                                let doubt = sensors.detected(for: set)?.status == .provvisoria
+                                Text("\(set.kg.it(1))×\(set.reps)" + (doubt ? " ?" : "")).font(.caption.monospacedDigit())
                                     .padding(.horizontal, 8).padding(.vertical, 4)
-                                    .background(Theme.accent.opacity(0.15), in: Capsule())
+                                    .background((doubt ? Color.orange : Theme.accent).opacity(0.15), in: Capsule())
                             }
                             .buttonStyle(.plain)
                         }
@@ -169,25 +208,9 @@ struct SessionBlockCard: View {
         }
     }
 
-    /// Today's load: the automatic progression when there is history, else an estimate of what the user can lift.
-    private struct Start {
-        var kg: Double
-        var reps: Int
-        var estimated: Bool
-    }
-
     private func goal(_ e: Exercise) -> String {
         guard let s = starts[e.name] else { return "\(e.sets) × \(e.reps)" }
         return "\(e.sets) × \(e.reps) · \(s.kg.it(1)) kg" + (s.estimated ? " (stima, correggi dopo la 1ª)" : "")
-    }
-
-    private func suggestion(_ e: Exercise) -> Start {
-        let t = target(e)
-        let reps = t.kind == .first ? (e.minReps + e.maxReps) / 2 : t.reps
-        if t.kind != .first, t.kg > 0 { return Start(kg: t.kg, reps: reps, estimated: false) }
-        let s = Strength.suggest(e, reps: reps, logs: logs(e.name).map { (kg: $0.kg, reps: $0.reps) },
-                                 bodyKg: profile.profile.weightKg, female: profile.profile.sex == .donna)
-        return Start(kg: s.kg, reps: reps, estimated: s.estimated)
     }
 
     private func change(_ delta: Int) {
@@ -200,7 +223,7 @@ struct SessionBlockCard: View {
         guard kg.count != exercises.count else { return }
         var loads: [String] = [], goals: [String] = []
         for pair in exercises {
-            let start = suggestion(pair.today)
+            let start = LoadAdvisor.start(pair.today, dayName: dayName, logs: allLogs.sorted { $0.createdAt < $1.createdAt })
             starts[pair.today.name] = start
             if let last = today(pair.today.name).last {
                 // back to a session already started: go on from the last set, not from the first one
@@ -230,12 +253,9 @@ struct SessionBlockCard: View {
                 lowered[e.name] = nil
             }
         }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        Hero.award(.workout)
-        Supplements.markTrained()
-        let day = DayId.today
-        let infos = (try? context.fetch(FetchDescriptor<DayInfo>(predicate: #Predicate { $0.day == day }))) ?? []
-        if let info = infos.first { info.kind = .training } else { context.insert(DayInfo(day: day, kind: .training)) }
+        SetLogger.reward(context: context)
         timer.start(seconds: max(15, block.restSeconds + restExtra), next: exercises.first?.today.name ?? "")
+        try? context.save()
+        auto.refreshNext()
     }
 }

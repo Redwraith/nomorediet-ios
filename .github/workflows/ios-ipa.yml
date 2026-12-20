@@ -1,5 +1,6 @@
 name: iOS app (.ipa)
 
+# every branch is built and tested; only main is published
 on:
   push:
     paths:
@@ -190,6 +191,7 @@ jobs:
             ios/out/Nomorediet-Xcode.zip
 
       - name: Publish to the "piatto-ios" release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -202,6 +204,7 @@ jobs:
           gh release upload piatto-ios out/Nomorediet.ipa out/Nomorediet-Xcode.zip --clobber
 
       - name: Keep a copy of the .ipa on the ipa-download branch
+        if: github.ref == 'refs/heads/main'
         # a convenience copy: a network hiccup here must not stop the SideStore update below
         continue-on-error: true
         env:
@@ -219,6 +222,7 @@ jobs:
           exit 1
 
       - name: SideStore source in this repository (no extra token)
+        if: github.ref == 'refs/heads/main'
         # https://github.com/<owner>/nomorediet-ios/releases/download/piatto-ios/apps.json
         env:
           GH_TOKEN: ${{ github.token }}
@@ -235,7 +239,7 @@ jobs:
           echo "Fonte SideStore: $BASE/apps.json"
 
       - name: Publish the over-the-air update (SideStore source)
-        if: env.UPDATES_TOKEN != ''
+        if: env.UPDATES_TOKEN != '' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.UPDATES_TOKEN }}
         run: |

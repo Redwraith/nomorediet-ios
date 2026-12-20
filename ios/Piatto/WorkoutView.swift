@@ -239,6 +239,8 @@ struct WorkoutDayView: View {
     @State private var busy = Equipment.busyNow
     @State private var adaptMessage: String?
     @State private var editingPlan = false
+    @ObservedObject private var auto = AutoSets.shared
+    @Environment(\.modelContext) private var context
 
     /// Mark what is busy in the gym; one tap swaps today's exercises that need it.
     private var equipmentCard: some View {
@@ -284,6 +286,7 @@ struct WorkoutDayView: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                AutoSetsCard(auto: auto)
                 equipmentCard
                 SayWorkoutCard()
                 ForEach(Array(day.blocks.enumerated()), id: \.element.id) { i, block in
@@ -298,6 +301,7 @@ struct WorkoutDayView: View {
                 Text("\(progress.done) di \(progress.total) serie fatte")
                     .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                 Button {
+                    auto.end()
                     timer.stop()
                     Supplements.workoutFinished()
                     finished = true
@@ -329,6 +333,9 @@ struct WorkoutDayView: View {
         }
         .sheet(isPresented: $showTimer) { TimerSheet().presentationDetents([.medium]) }
         .sheet(isPresented: $editingPlan) { PlanBuilderView() }
+        // with a ring or the iPhone chosen in Profilo, opening the session is enough to start counting
+        .onAppear { if progress.done < progress.total { auto.begin(day, phase: phase, context: context, sources: AutoSets.chosenSources()) } }
+        .onChange(of: swaps) { _, _ in auto.update(day, phase: phase) }
         .sheet(isPresented: $finished) {
             FinishedView(sets: progress.done, kg: progress.kg)
                 .presentationDetents([.large])
@@ -337,6 +344,7 @@ struct WorkoutDayView: View {
         .onChange(of: progress.done) { _, done in
             guard done >= progress.total, progress.total > 0, !celebrated else { return }
             celebrated = true
+            auto.end()
             timer.stop()
             Supplements.workoutFinished()
             finished = true
@@ -361,6 +369,7 @@ struct FinishedView: View {
                 if !Supplements.creatineTakenToday {
                     Label("Ricordati la creatina: 5 g adesso.", systemImage: "pills.fill").font(.subheadline).foregroundStyle(.orange)
                 }
+                SetsToCheck(day: DayId.today)
                 // two taps now are what the coach reads at the end of the cycle
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Come stai oggi?").font(.headline)
@@ -881,6 +890,7 @@ struct SetEditSheet: View {
                 }
                 Section {
                     Button("Elimina questa serie", role: .destructive) {
+                        AutoSets.shared.deleted(set)
                         context.delete(set)
                         dismiss()
                     }
@@ -894,6 +904,7 @@ struct SetEditSheet: View {
                     Button("Salva") {
                         if let value = kg.italianDouble { set.kg = value }
                         if let value = Int(reps), value > 0 { set.reps = value }
+                        AutoSets.shared.edited(set)
                         dismiss()
                     }
                 }
