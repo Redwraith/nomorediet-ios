@@ -43,6 +43,7 @@ class Serie:
     periodicita: float
     istanti: list[float] = field(default_factory=list)
     accordo: int = 0           # differenza fra conteggio sui massimi e sui minimi
+    orientamento: tuple = (0.0, 0.0, 0.0)   # g: come sta la mano in media, basta a distinguere due esercizi
 
     @property
     def confidenza(self) -> str:
@@ -261,7 +262,7 @@ class Motore:
         if not p or n.inizio - p.fine >= self.s.unione:
             return n
         return Serie(p.inizio, n.fine, p.ripetizioni + n.ripetizioni, p.periodo, min(p.somiglianza, n.somiglianza),
-                     min(p.periodicita, n.periodicita), p.istanti + n.istanti, p.accordo + n.accordo)
+                     min(p.periodicita, n.periodicita), p.istanti + n.istanti, p.accordo + n.accordo, p.orientamento)
 
     def _pulisci(self):
         """In memoria restano due minuti, o la serie aperta con il suo contorno."""
@@ -336,13 +337,33 @@ class Motore:
         if b - a < s.durata:
             return None
         return Serie(a, b, len(g), T, voto, q, [(base + lo + k) / FS for k in g],
-                     abs(len(prove[0][1]) - len(prove[1][1])) if len(prove) == 2 else 2)
+                     abs(len(prove[0][1]) - len(prove[1][1])) if len(prove) == 2 else 2, tuple(float(q) for q in m))
 
 
 def trova_serie(t, x, soglie: Soglie = Soglie()) -> list[Serie]:
     """Un allenamento registrato, tutto insieme."""
     m = Motore(soglie)
     return m.aggiungi(t, x) + m.chiudi()
+
+
+# ---------------------------------------------------------------- quale esercizio
+
+VICINO = 0.15     # g: sotto, è lo stesso esercizio di prima anche se la scheda ne aspetta uno mai visto
+NETTO = 0.6        # l'altro esercizio deve essere molto più vicino di quello atteso
+
+
+def quale(orientamento, visti: dict, atteso: str) -> str:
+    """Quale esercizio è, fra quello che la scheda si aspetta e quelli già visti oggi ({nome: [orientamenti]}).
+
+    Senza questo, una serie persa in un jump set sposterebbe tutte le successive sull'esercizio sbagliato."""
+    o = np.asarray(orientamento, float)
+    d = {n: float(np.linalg.norm(o - np.mean(v, 0))) for n, v in visti.items() if len(v)}
+    if not d:
+        return atteso
+    vicino = min(d, key=d.get)
+    if vicino == atteso or (d[vicino] < NETTO * d[atteso] if atteso in d else d[vicino] < VICINO):
+        return vicino
+    return atteso
 
 
 # ---------------------------------------------------------------- profili e correzioni

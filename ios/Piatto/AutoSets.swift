@@ -262,9 +262,11 @@ final class AutoSets: ObservableObject {
         }
 
         let done = Dictionary(grouping: logs, by: \.exercise).mapValues(\.count)
+        let seen = orientations(in: detected, session: lane.session.uid)
         // the last set has a dropset: what starts again right after it is its tail, not the next exercise
         if let before = detected.last(where: { $0.status != .eliminata }), start.timeIntervalSince(before.endedAt) < Self.dropPause,
-           let slot = slots.first(where: { $0.exercise.name == before.exercise }), slot.exercise.dropset != nil, before.index >= slot.exercise.sets {
+           let slot = slots.first(where: { $0.exercise.name == before.exercise }), slot.exercise.dropset != nil, before.index >= slot.exercise.sets,
+           ExerciseMatch.which(set.orientation, seen: seen, expected: before.exercise) == before.exercise {
             before.dropReps += set.reps
             before.endedAt = end
             before.note += " · dropset: altre \(set.reps)"
@@ -272,9 +274,17 @@ final class AutoSets: ObservableObject {
             startRest(after: slot, set: before.index, done: done, end: end)
             return
         }
-        guard let target = AutoPlan.next(slots, done: done, last: logs.last?.exercise, sees: sees(kind)) else {
+        guard var target = AutoPlan.next(slots, done: done, last: logs.last?.exercise, sees: sees(kind)) else {
             DebugLog.shared.add("info", "sensori", "Serie da \(set.reps) non scritta: la scheda di oggi è già completa.")
             return
+        }
+        // in a jump set the movement has the last word on the order: a missed set must not shift the others
+        let partners = slots.filter { $0.block == target.slot.block && (done[$0.exercise.name] ?? 0) < $0.exercise.sets }
+        let expected = target.slot.exercise.name
+        let known = seen.filter { entry in partners.contains { $0.exercise.name == entry.key } }
+        let recognised = ExerciseMatch.which(set.orientation, seen: known, expected: expected)
+        if recognised != expected, let slot = partners.first(where: { $0.exercise.name == recognised }) {
+            target = (slot, (done[recognised] ?? 0) + 1)
         }
         let support = SensorSupport.of(target.slot.exercise, source: kind), name = target.slot.exercise.name
         let reps = store.profile(name, source: kind).apply(set.reps)
@@ -284,11 +294,18 @@ final class AutoSets: ObservableObject {
         fill(mark, set: set, start: start, end: end, session: lane.session.uid)
         mark.reps = reps
         mark.status = trusted ? .confermata : .provvisoria
+        if recognised != expected { mark.note += " · riconosciuta dal movimento: forse manca una serie di \(expected)" }
         if let before = detected.last(where: { $0.status != .eliminata && $0.endedAt < start }) {
             let rest = start.timeIntervalSince(before.endedAt)
             mark.restBefore = rest < 1800 ? rest : 0
         }
         write(mark, slot: target.slot, done: done, end: end)
+    }
+
+    /// How the hand was held in the sets of this session, by exercise. Another day the ring may be turned on the finger.
+    private func orientations(in detected: [DetectedSet], session: String) -> [String: [SIMD3<Double>]] {
+        let valid = detected.filter { $0.session == session && $0.status != .eliminata && ($0.gx != 0 || $0.gy != 0 || $0.gz != 0) }
+        return Dictionary(grouping: valid, by: \.exercise).mapValues { sets in sets.map { SIMD3($0.gx, $0.gy, $0.gz) } }
     }
 
     /// Seconds to take the weight off: longer than this, it is another set.
@@ -312,6 +329,9 @@ final class AutoSets: ObservableObject {
         mark.slowdown = quality.slowdown
         mark.note = quality.note
         mark.confidence = set.confidence
+        mark.gx = set.orientation.x
+        mark.gy = set.orientation.y
+        mark.gz = set.orientation.z
         var previous = set.start
         mark.marks = set.times.map { t in
             defer { previous = t }
@@ -462,12 +482,35 @@ final class AutoSets: ObservableObject {
 
     func rir(_ mark: DetectedSet) -> Int { log(of: mark)?.rir ?? 2 }
 
+    /// Exercises of today's session, to move a set written on the wrong one.
+    var exercises: [String] { slots.map(\.exercise.name) }
+
+    /// The set was of another exercise: it moves there with that exercise's load, and the next ones are recognised by it.
+    func move(_ mark: DetectedSet, to exercise: String) {
+        guard exercise != mark.exercise, let slot = slots.first(where: { $0.exercise.name == exercise }), let log = log(of: mark) else { return }
+        let before = mark.exercise
+        mark.exercise = exercise
+        mark.kg = load(slot)
+        mark.plannedMin = slot.exercise.minReps
+        mark.plannedMax = slot.exercise.maxReps
+        mark.plannedKg = mark.kg
+        log.exercise = exercise
+        log.kg = mark.kg
+        try? context?.save()
+        for name in [before, exercise] { renumber(name, day: mark.day) }
+        mark.index = log.index
+        settle(mark)
+    }
+
+    private func renumber(_ exercise: String, day: String) {
+        for (i, set) in fetch(#Predicate { $0.day == day && $0.exercise == exercise }).enumerated() { set.index = i + 1 }
+    }
+
     /// There was no set: out of the plan. It teaches nothing about the reps of that exercise.
     func remove(_ mark: DetectedSet) {
         if let log = log(of: mark) { context?.delete(log) }
         mark.status = .eliminata
-        let day = mark.day, exercise = mark.exercise
-        for (i, set) in fetch(#Predicate { $0.day == day && $0.exercise == exercise }).enumerated() { set.index = i + 1 }
+        renumber(mark.exercise, day: mark.day)
         if last?.uid == mark.uid { last = nil }
         settle(mark)
     }

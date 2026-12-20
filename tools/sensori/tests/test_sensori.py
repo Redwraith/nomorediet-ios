@@ -5,7 +5,7 @@ import numpy as np
 RADICE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RADICE))
 from tempra_sensori import colmi, occhiali, prova_anello
-from tempra_sensori.conteggio import Motore, Profilo, conta, ricampiona, trova_serie
+from tempra_sensori.conteggio import Motore, Profilo, conta, quale, ricampiona, trova_serie
 from tempra_sensori.registra import Registrazione
 from tempra_sensori.simulatore import AnelloFinto, polso
 
@@ -75,6 +75,13 @@ class Conteggio(unittest.TestCase):
         z[k] += 0.25 * (2 * np.pi / 3) ** 2 * np.cos(2 * np.pi * (t[k] - 30) / 3) / 9.81
         x = np.stack([0 * z, 0 * z, z], 1) + np.random.default_rng(1).normal(0, 0.015, (len(t), 3))
         self.assertLessEqual(abs(trova_serie(t, x)[0].ripetizioni - 8), 1)
+
+    def test_quale_esercizio(self):
+        a, b = (1, 0, 0), (0, 1, 0)
+        self.assertEqual(quale(a, {}, "x"), "x")
+        self.assertEqual(quale(a, {"a": [a], "b": [b]}, "b"), "a")
+        self.assertEqual(quale(a, {"a": [a]}, "nuovo"), "a"); self.assertEqual(quale(b, {"a": [a]}, "nuovo"), "nuovo")
+        self.assertEqual(quale((.5, .5, 0), {"a": [a], "b": [b]}, "b"), "b")
 
     def test_profilo(self):
         p = Profilo(0); p.correggi(8, 9)

@@ -425,7 +425,7 @@ private final class SensorDemo: ObservableObject {
         guard let day = WorkoutPlan.days.first ?? WorkoutPlan.nomoredietDays.first else { return }
         let start = Date.now, speed = 10.0
         auto.clock = { start.addingTimeInterval(Date.now.timeIntervalSince(start) * speed) }
-        let sets = [SimulatedMotionSource.PlannedSet(reps: 10), .init(reps: 8, seconds: 3.5), .init(reps: 9), .init(reps: 12, seconds: 2.5)]
+        let sets = [SimulatedMotionSource.PlannedSet(reps: 10), .init(reps: 8, seconds: 3.5, tilt: 1.2), .init(reps: 9), .init(reps: 12, seconds: 2.5, tilt: 1.2)]
         auto.begin(day, phase: Progression.phase(), context: container.mainContext, sources: [SimulatedMotionSource(sets: sets, speed: speed)], rewards: false)
     }
 }

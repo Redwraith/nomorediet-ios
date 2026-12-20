@@ -111,6 +111,10 @@ final class DetectedSet {
     var tension: Double = 0
     var tempo: Double = 0
     var slowdown: Double = 0
+    /// How the hand was held (g), to recognise the exercise in the next rounds.
+    var gx: Double = 0
+    var gy: Double = 0
+    var gz: Double = 0
     var note: String = ""
     var confidenceRaw: String = CountConfidence.bassa.rawValue
     var statusRaw: String = Status.provvisoria.rawValue

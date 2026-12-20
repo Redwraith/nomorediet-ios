@@ -96,6 +96,8 @@ final class SimulatedMotionSource: MotionSource {
         var seconds = 3.0
         /// A pause after half of the reps, in seconds.
         var pause = 0.0
+        /// How the hand is turned, in radians: every exercise has its own.
+        var tilt = 0.0
     }
 
     let kind = SourceKind.simulato
@@ -138,14 +140,15 @@ final class SimulatedMotionSource: MotionSource {
             let a = Double.random(in: -1...1, using: &random), b = Double.random(in: -1...1, using: &random)
             return (a + b) * 0.015
         }
-        func move(_ seconds: Double, walking: Double, _ shape: (Double) -> Double) {
+        func move(_ seconds: Double, walking: Double, tilt: Double = 0, _ shape: (Double) -> Double) {
             let start = t, base = angle
             for k in 1...max(1, Int(seconds * hz)) {
                 let s = Double(k) / hz
                 t = start + s
                 angle = base + shape(s)
                 let step = walking * sin(2 * Double.pi * 1.9 * s)
-                samples.append(MotionSample(t: t, x: sin(angle) + noise(), y: 0.1 + noise(), z: cos(angle) + step + noise()))
+                let y = 0.1, z = cos(angle) + step
+                samples.append(MotionSample(t: t, x: sin(angle) + noise(), y: y * cos(tilt) - z * sin(tilt) + noise(), z: y * sin(tilt) + z * cos(tilt) + noise()))
             }
         }
         func pauseBetweenSets() {
@@ -163,8 +166,8 @@ final class SimulatedMotionSource: MotionSource {
                 let late = 1 + 0.25 * Double(max(0, k - set.reps + 3)) / 3     // the last ones slow down
                 let seconds = set.seconds * Double.random(in: 0.94...1.06, using: &random) * late
                 let size = Double.random(in: 0.95...1.05, using: &random)
-                move(seconds, walking: 0) { s in size * (1 - cos(2 * Double.pi * min(s / seconds, 1))) / 2 }
-                if set.pause > 0, k == set.reps / 2 - 1 { move(set.pause, walking: 0) { _ in 0 } }
+                move(seconds, walking: 0, tilt: set.tilt) { s in size * (1 - cos(2 * Double.pi * min(s / seconds, 1))) / 2 }
+                if set.pause > 0, k == set.reps / 2 - 1 { move(set.pause, walking: 0, tilt: set.tilt) { _ in 0 } }
             }
             truth.append((start: start, end: t, reps: set.reps))
             pauseBetweenSets()

@@ -89,7 +89,16 @@ struct SetCheckRow: View {
         let rpe = 10 - auto.rir(set)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text("\(set.exercise) · serie \(set.index)").font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                // a tap on the name moves the set to another exercise of the session
+                Menu {
+                    ForEach(auto.exercises.filter { $0 != set.exercise }, id: \.self) { name in
+                        Button(name) { auto.move(set, to: name) }
+                    }
+                } label: {
+                    Text("\(set.exercise) · serie \(set.index)").font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading)
+                }
+                .disabled(auto.exercises.isEmpty)
+                .accessibilityHint("Tocca se era un altro esercizio")
                 Spacer(minLength: 6)
                 ConfidenceBadge(set: set)
             }

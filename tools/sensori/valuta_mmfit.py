@@ -4,11 +4,11 @@ I dati non sono nel repository. Cartella con i file wNN_sw_l_acc.npy, wNN_sw_r_a
     python valuta_mmfit.py CARTELLA --insieme prova --hz 100 25 8 5 4 2 1
 Messa a punto e prova sono allenamenti diversi: le soglie sono state scelte solo sui primi.
 """
-import argparse, csv, json, multiprocessing as mp, os, sys
+import argparse, csv, itertools, json, multiprocessing as mp, os, sys
 from collections import Counter, defaultdict
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tempra_sensori.conteggio import Motore, Profilo, conta, ricampiona, FS
+from tempra_sensori.conteggio import Motore, Profilo, conta, quale, ricampiona, FS
 
 MESSA_A_PUNTO = [1, 2, 3, 4, 6, 7, 8, 16, 17, 18]
 PROVA = [0, 5, 9, 10, 11, 12, 13, 14, 15, 19, 20]
@@ -48,7 +48,7 @@ def un_polso(a):
     for k in range(0, len(t), max(1, int(hz))):          # un secondo alla volta, come arriverebbe dal vivo
         trovate += m.aggiungi(t[k:k + max(1, int(hz))], x[k:k + max(1, int(hz))])
     trovate += m.chiudi()
-    t0, usate, libere = t[0], set(), []
+    t0, usate, libere, viste = t[0], set(), [], []
     for i, f, n, e in vere:
         i, f = i - t0, f - t0
         sopra = [(min(f, s.fine) - max(i, s.inizio), k) for k, s in enumerate(trovate)]
@@ -58,10 +58,11 @@ def un_polso(a):
             usate.add(k)
             s = trovate[k]
             libere.append((e, n, s.ripetizioni, s.confidenza))
+            viste.append((e, s.orientamento))
         else:
             libere.append((e, n, None, None))
     inventate = sum(1 for k, s in enumerate(trovate) if k not in usate and not any(min(f - t0, s.fine) > max(i - t0, s.inizio) for i, f, _, _ in vere))
-    return delimitate, libere, inventate, (t[-1] - t[0]) / 3600
+    return delimitate, libere, inventate, (t[-1] - t[0]) / 3600, viste
 
 
 def riga(coppie):
@@ -92,6 +93,22 @@ def misura(cartella, insieme, hz, profili, pool):
             if len(q.scarti) >= 3: prima.append((n, c)); dopo.append((n, q.applica(c)))
             q.correggi(c, n)
     out["dopo_correzioni"] = dict(prima=riga(prima), dopo=riga(dopo))
+    # quale dei due esercizi di un jump set: con l'ordine della scheda giusto, e con l'ordine sfasato di una serie
+    Q = dict(ordine_giusto=[], ordine_sfasato=[], secondo_non_ancora_visto=[], primo_giro_giusto=[])
+    for p in parti:
+        v = [q for q in p[4] if q[0] not in FUORI]
+        for a, b in itertools.combinations(sorted({q[0] for q in v}), 2):
+            visti = {a: [], b: []}
+            for e, o in (q for q in v if q[0] in visti):
+                altro = b if e == a else a
+                if visti[a] and visti[b]:
+                    Q["ordine_giusto"].append(quale(o, visti, e) == e); Q["ordine_sfasato"].append(quale(o, visti, altro) == e)
+                elif visti[e]:
+                    Q["secondo_non_ancora_visto"].append(quale(o, visti, altro) == e)
+                elif visti[altro]:
+                    Q["primo_giro_giusto"].append(quale(o, visti, e) == e)
+                visti[e].append(o)
+    out["esercizio"] = {k: dict(n=len(x), giusto=float(np.mean(x))) for k, x in Q.items()}
     for e in sorted({r[0] for r in L}):
         le = [r for r in L if r[0] == e]; te = [r for r in le if r[2] is not None]
         out["per_esercizio"][e] = dict(delimitata=riga([(n, c) for x, n, c, _ in D if x == e]), trovate=len(te) / len(le), automatica=riga([(n, corr(e, c)) for _, n, c, _ in te]))
@@ -105,6 +122,7 @@ def stampa(o):
     print(f"\n=== {o['hz']} Hz\nserie delimitata      {f(o['delimitata'])}\nstessa, in due pezzi  {f(o['tagliata_in_due'])}")
     print(f"automatica: trovate {a['trovate']:.1%} di {a['serie']}, inventate {a['inventate_ora']:.1f}/h\n  grezzo       {f(a['grezzo'])}\n  con profilo  {f(a['con_profilo'])}\n  trovate e giuste entro 1, su tutte: {a['buone_su_tutte']:.1%}")
     for c in ("alta", "media", "bassa"): print(f"  confidenza {c:6} {f(a['confidenza_' + c])}")
+    print("  quale esercizio:", {k: f"{x['giusto']:.1%} di {x['n']}" for k, x in o["esercizio"].items()})
     print(f"  dopo 3 correzioni, senza profilo: prima {f(o['dopo_correzioni']['prima'])}\n                                   dopo  {f(o['dopo_correzioni']['dopo'])}")
 
 

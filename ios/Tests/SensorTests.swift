@@ -11,6 +11,7 @@ final class RepEngineTests: XCTestCase {
             var periodo, somiglianza, periodicita: Double
             var accordo: Int
             var confidenza: String
+            var orientamento: [Double]
         }
         struct Bounded: Decodable {
             var inizio, fine: Double
@@ -43,6 +44,7 @@ final class RepEngineTests: XCTestCase {
                 XCTAssertEqual(a.periodicity, b.periodicita, accuracy: 0.002, v.nome)
                 XCTAssertEqual(a.disagreement, b.accordo, v.nome)
                 XCTAssertEqual(a.confidence.rawValue, b.confidenza, v.nome)
+                for k in 0..<3 { XCTAssertEqual(a.orientation[k], b.orientamento[k], accuracy: 0.002, v.nome) }
             }
         }
     }
@@ -237,8 +239,39 @@ final class AutoSetsTests: XCTestCase {
         }
     }
 
-    private func signal(_ reps: [Int], rest: Double = 40, seed: UInt64 = 1) -> (samples: [MotionSample], truth: [(start: Double, end: Double, reps: Int)]) {
-        SimulatedMotionSource.signal(sets: reps.map { .init(reps: $0) }, hz: 25, rest: rest, seed: seed)
+    private func signal(_ reps: [Int], rest: Double = 40, seed: UInt64 = 1, alternate: Bool = true) -> (samples: [MotionSample], truth: [(start: Double, end: Double, reps: Int)]) {
+        // the two exercises of a jump set hold the hand in two ways
+        let sets = reps.enumerated().map { SimulatedMotionSource.PlannedSet(reps: $0.element, tilt: alternate && $0.offset % 2 == 1 ? 1.2 : 0) }
+        return SimulatedMotionSource.signal(sets: sets, hz: 25, rest: rest, seed: seed)
+    }
+
+    /// A missed set must not put all the following ones on the wrong exercise.
+    func testAMissedSetDoesNotShiftTheOthers() throws {
+        let gym = try gym()
+        func set(_ reps: Int, _ tilt: Double) -> SimulatedMotionSource.PlannedSet { .init(reps: reps, tilt: tilt) }
+        // curl, raise, (curl not seen), raise, curl, raise
+        let plan = [set(10, 0), set(10, 1.2), set(10, 1.2), set(10, 0), set(10, 1.2)]
+        feed(gym, SimulatedMotionSource.signal(sets: plan, hz: 25, rest: 40, seed: 4).samples)
+        let curl = "Curl con manubri", raise = "Alzate laterali con manubri"
+        XCTAssertEqual(gym.logs.map(\.exercise), [curl, raise, raise, curl, raise])
+        let marks = gym.auto.store.detected(on: DayId.today)
+        XCTAssertTrue(marks[2].note.contains("forse manca una serie di \(curl)"))
+        // still wrong somewhere? One tap moves it, with the other exercise's load
+        gym.auto.typed(curl, kg: 18)
+        gym.auto.move(marks[4], to: curl)
+        XCTAssertEqual(gym.logs.map(\.exercise), [curl, raise, raise, curl, curl])
+        XCTAssertEqual(gym.logs.filter { $0.exercise == curl }.map(\.index), [1, 2, 3])
+        XCTAssertEqual(gym.logs.last?.kg, 18)
+    }
+
+    func testWhichExercise() {
+        let a = SIMD3(1.0, 0, 0), b = SIMD3(0, 1.0, 0)
+        XCTAssertEqual(ExerciseMatch.which(a, seen: [:], expected: "x"), "x")
+        XCTAssertEqual(ExerciseMatch.which(a, seen: ["a": [a], "b": [b]], expected: "b"), "a")
+        XCTAssertEqual(ExerciseMatch.which(a, seen: ["a": [a]], expected: "new"), "a")
+        XCTAssertEqual(ExerciseMatch.which(b, seen: ["a": [a]], expected: "new"), "new")
+        // not clear: the plan decides
+        XCTAssertEqual(ExerciseMatch.which((a + b) / 2, seen: ["a": [a], "b": [b]], expected: "b"), "b")
     }
 
     /// Blocks after A end with a dropset: its tail belongs to the last set, not to the next exercise.
@@ -256,7 +289,7 @@ final class AutoSetsTests: XCTestCase {
             log.createdAt = start.addingTimeInterval(Double(i - 5) * 60)
             gym.context.insert(log)
         }
-        feed(gym, signal([12, 8], rest: 13).samples)
+        feed(gym, signal([12, 8], rest: 13, alternate: false).samples)
         gym.auto.end()
         let rows = gym.logs.filter { $0.exercise == "Rematore con manubri" }
         XCTAssertEqual(rows.count, 3)

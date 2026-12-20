@@ -25,7 +25,7 @@ def vettori():
             d.append(dict(inizio=round(i, 4), fine=round(f, 4), ripetizioni=n, periodicita=round(q, 4), periodo=round(T, 4)))
         out.append(dict(nome=nome, ms=ms.tolist(), x=v[:, 0].tolist(), y=v[:, 1].tolist(), z=v[:, 2].tolist(), vere=[n for *_, n in vere], delimitate=d,
                         serie=[dict(inizio=round(a.inizio, 4), fine=round(a.fine, 4), ripetizioni=a.ripetizioni, periodo=round(a.periodo, 4), somiglianza=round(a.somiglianza, 4),
-                                    periodicita=round(a.periodicita, 4), accordo=a.accordo, confidenza=a.confidenza) for a in s]))
+                                    periodicita=round(a.periodicita, 4), accordo=a.accordo, confidenza=a.confidenza, orientamento=[round(q, 4) for q in a.orientamento]) for a in s]))
     return out
 
 

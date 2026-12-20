@@ -33,6 +33,8 @@ struct CountedSet: Equatable {
     var times: [Double]
     /// Difference between counting the tops and counting the bottoms of the movement.
     var disagreement: Int
+    /// How the hand was held on average, in g: enough to tell two exercises apart.
+    var orientation = SIMD3<Double>.zero
 
     var confidence: CountConfidence {
         if similarity >= 0.93, disagreement == 0, periodicity >= 0.8 { return .alta }
@@ -172,7 +174,8 @@ struct RepEngine {
     private func joined(_ n: CountedSet) -> CountedSet {
         guard let p = pending, n.start - p.end < settings.join else { return n }
         return CountedSet(start: p.start, end: n.end, reps: p.reps + n.reps, period: p.period, similarity: min(p.similarity, n.similarity),
-                          periodicity: min(p.periodicity, n.periodicity), times: p.times + n.times, disagreement: p.disagreement + n.disagreement)
+                          periodicity: min(p.periodicity, n.periodicity), times: p.times + n.times, disagreement: p.disagreement + n.disagreement,
+                          orientation: p.orientation)
     }
 
     /// Two minutes stay in memory, or the open stretch with what surrounds it.
@@ -266,7 +269,7 @@ struct RepEngine {
         guard end - start >= s.minDuration else { return nil }
         return CountedSet(start: start, end: end, reps: best.peaks.count, period: T, similarity: best.score, periodicity: rhythm.score,
                           times: best.peaks.map { Double(offset + $0) / fs },
-                          disagreement: tries.count == 2 ? abs(tries[0].peaks.count - tries[1].peaks.count) : 2)
+                          disagreement: tries.count == 2 ? abs(tries[0].peaks.count - tries[1].peaks.count) : 2, orientation: mean)
     }
 
     /// Reps of a stretch whose start and end are known (a button, a timer): much easier than finding the set.
@@ -411,6 +414,23 @@ enum RepMath {
         }
         let nw = ww.squareRoot(), nm = mm.squareRoot()
         return (product / (nw * nm + 1e-12), nw / (nm + 1e-12))
+    }
+}
+
+/// Which exercise a set is of, between the one the plan expects and the ones already seen today. In a jump set the order
+/// alone is not enough: one set the sensor has missed would put all the following ones on the wrong exercise.
+enum ExerciseMatch {
+    /// g: closer than this it is the same exercise as before, even if the plan expects one never seen.
+    static let near = 0.15
+    /// The other exercise has to be much closer than the expected one.
+    static let clear = 0.6
+
+    static func which(_ orientation: SIMD3<Double>, seen: [String: [SIMD3<Double>]], expected: String) -> String {
+        let distances = seen.filter { !$0.value.isEmpty }.mapValues { simd_length(orientation - RepMath.mean($0)) }
+        guard let closest = distances.min(by: { $0.value < $1.value }) else { return expected }
+        if closest.key == expected { return expected }
+        if let own = distances[expected] { return closest.value < clear * own ? closest.key : expected }
+        return closest.value < near ? closest.key : expected
     }
 }
 
