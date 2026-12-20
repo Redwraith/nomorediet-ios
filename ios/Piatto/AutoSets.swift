@@ -262,6 +262,16 @@ final class AutoSets: ObservableObject {
         }
 
         let done = Dictionary(grouping: logs, by: \.exercise).mapValues(\.count)
+        // the last set has a dropset: what starts again right after it is its tail, not the next exercise
+        if let before = detected.last(where: { $0.status != .eliminata }), start.timeIntervalSince(before.endedAt) < Self.dropPause,
+           let slot = slots.first(where: { $0.exercise.name == before.exercise }), slot.exercise.dropset != nil, before.index >= slot.exercise.sets {
+            before.dropReps += set.reps
+            before.endedAt = end
+            before.note += " · dropset: altre \(set.reps)"
+            store.save()
+            startRest(after: slot, set: before.index, done: done, end: end)
+            return
+        }
         guard let target = AutoPlan.next(slots, done: done, last: logs.last?.exercise, sees: sees(kind)) else {
             DebugLog.shared.add("info", "sensori", "Serie da \(set.reps) non scritta: la scheda di oggi è già completa.")
             return
@@ -280,6 +290,9 @@ final class AutoSets: ObservableObject {
         }
         write(mark, slot: target.slot, done: done, end: end)
     }
+
+    /// Seconds to take the weight off: longer than this, it is another set.
+    private static let dropPause = 20.0
 
     private static func overlap(_ mark: DetectedSet, _ start: Date, _ end: Date) -> Bool {
         let common = min(mark.endedAt, end).timeIntervalSince(max(mark.startedAt, start))
@@ -328,14 +341,19 @@ final class AutoSets: ObservableObject {
         after[e.name, default: 0] += 1
         if rewards {
             SetLogger.reward(context: context)
-            let rest = Double(slot.rest + UserDefaults.standard.integer(forKey: "rest.extra")) - clock().timeIntervalSince(end)
-            if AutoPlan.roundDone(slots, block: slot.block, set: mark.index, done: after), rest > 5 {
-                let following = AutoPlan.next(slots, done: after, last: e.name, sees: { _ in true })
-                RestTimer.shared.start(seconds: Int(rest), next: following?.slot.exercise.name ?? "")
-            }
+            startRest(after: slot, set: mark.index, done: after, end: end)
             if UserDefaults.standard.bool(forKey: "sensors.speak") { CoachVoice.shared.speak("\(mark.reps) ripetizioni") }
         }
         refreshNext()
+    }
+
+    /// The rest runs from the end of the set, not from when it was recognised.
+    private func startRest(after slot: PlanSlot, set: Int, done: [String: Int], end: Date) {
+        guard rewards, AutoPlan.roundDone(slots, block: slot.block, set: set, done: done) else { return }
+        let left = Double(slot.rest + UserDefaults.standard.integer(forKey: "rest.extra")) - clock().timeIntervalSince(end)
+        guard left > 5 else { return }
+        let following = AutoPlan.next(slots, done: done, last: slot.exercise.name, sees: { _ in true })
+        RestTimer.shared.start(seconds: Int(left), next: following?.slot.exercise.name ?? "")
     }
 
     private func merge(_ set: CountedSet, kind: SourceKind, into mark: DetectedSet) {

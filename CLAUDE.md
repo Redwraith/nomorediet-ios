@@ -7,6 +7,9 @@ Italian: answer in Italian. Sideloaded with a free Apple ID (SideStore or Impact
 - Build, test and publish only through GitHub Actions (`.github/workflows/ios-ipa.yml`, macOS runner) on every
   push to `main`: .ipa at `releases/download/piatto-ios/Nomorediet.ipa`, SideStore source `…/piatto-ios/apps.json`.
   Every release needs a version bump in `ios/project.yml` (both targets) and a section in `docs/CHANGELOG.md`.
+- Other branches are built and tested but not published. Sensors (ring, glasses, rep counting): `docs/SENSORI.md`;
+  the engine is specified and measured in `tools/sensori` (Python) and ported in `RepEngine.swift`: change both, then
+  run `genera_vettori.py`. Raw recordings never go in the repository (it is public).
 - No API keys, tokens or passwords in code or commits: AI keys live in the iPhone Keychain, entered by the user.
 - Skills in `.claude/skills/`: `setup-windows` (prepare this PC, install with Impactor), `iphone-control`
   (drive the plugged-in iPhone through WebDriverAgent), `debug-salute` (Apple Health sync).

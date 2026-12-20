@@ -1,5 +1,13 @@
 # Tempra — Novità
 
+## 5.7
+- Conteggio automatico (in prova): scegli anello o iPhone in Profilo → Anello e occhiali, apri la seduta e inizia. Le serie finiscono da sole nella scheda, con ripetizioni, peso, durata e recupero reale; quelle incerte hanno un "?" e si confermano o correggono con un tocco. Le correzioni migliorano i conteggi dopo.
+- Dove le mani stanno ferme (leg press, leg curl, leg extension…) anello e orologio non possono contare: l'app lo dice e propone la fotocamera.
+- "Prova una serie" e "Quanto è preciso": la precisione misurata su di te, esercizio per esercizio. Niente viene chiamato affidabile prima di 20 serie controllate.
+- Anello Colmi R02/R03 collegato direttamente, senza app né account del produttore: batteria, battito, SpO₂, passi e sonno. Non ancora provato su un anello vero.
+- Foto dei pasti dagli occhiali: Tempra prende le foto nuove dall'album scelto, scarta quelle senza cibo, riconosce le altre anche più tardi se manca la rete, e le aggiungi con un tocco.
+- "Previsto e fatto" e "Prova senza dispositivi".
+
 ## 5.6
 - Scheda rivista, come proposta: in Oggi tocca "Il coach ha una proposta", guardala e scegli. Quasi gli stessi esercizi, distribuiti meglio (entrano croci dal basso e alzate posteriori al cavo, esce la lat singola): circa 12 serie a settimana per petto, dorso, spalle, gambe e bicipiti, mai più di 7 per muscolo a seduta, spalle in due sedute, recuperi più lunghi, jump set che non usano lo stesso muscolo. Carichi e storico restano e puoi tornare alla scheda di prima.
 - Carico che si corregge durante l'allenamento: se una serie finisce sotto il range, il peso della prossima scende da solo di circa il 7%. Non sale mai a metà esercizio, solo dalla seduta dopo. Un calo nelle ultime serie non abbassa più il punto di partenza.

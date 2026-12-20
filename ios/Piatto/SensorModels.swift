@@ -103,6 +103,8 @@ final class DetectedSet {
     var plannedMin: Int = 0
     var plannedMax: Int = 0
     var plannedKg: Double = 0
+    /// Reps done after taking weight off, in the dropset of the last set.
+    var dropReps: Int = 0
     /// Real rest before this set, in seconds (0 = first set, or unknown).
     var restBefore: Double = 0
     var duration: Double = 0

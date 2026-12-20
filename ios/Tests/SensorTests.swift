@@ -237,8 +237,32 @@ final class AutoSetsTests: XCTestCase {
         }
     }
 
-    private func signal(_ reps: [Int], seed: UInt64 = 1) -> (samples: [MotionSample], truth: [(start: Double, end: Double, reps: Int)]) {
-        SimulatedMotionSource.signal(sets: reps.map { .init(reps: $0) }, hz: 25, rest: 40, seed: seed)
+    private func signal(_ reps: [Int], rest: Double = 40, seed: UInt64 = 1) -> (samples: [MotionSample], truth: [(start: Double, end: Double, reps: Int)]) {
+        SimulatedMotionSource.signal(sets: reps.map { .init(reps: $0) }, hz: 25, rest: rest, seed: seed)
+    }
+
+    /// Blocks after A end with a dropset: its tail belongs to the last set, not to the next exercise.
+    func testTheTailOfADropsetIsNotAnotherSet() throws {
+        let gym = try gym()
+        for name in ["Curl con manubri", "Alzate laterali con manubri"] {
+            for i in 1...10 {
+                let log = SetLog(day: DayId.today, exercise: name, index: i, reps: 8, kg: 10, rir: 2)
+                log.createdAt = start.addingTimeInterval(-600)
+                gym.context.insert(log)
+            }
+        }
+        for i in 1...2 {
+            let log = SetLog(day: DayId.today, exercise: "Rematore con manubri", index: i, reps: 12, kg: 20, rir: 2)
+            log.createdAt = start.addingTimeInterval(Double(i - 5) * 60)
+            gym.context.insert(log)
+        }
+        feed(gym, signal([12, 8], rest: 13).samples)
+        gym.auto.end()
+        let rows = gym.logs.filter { $0.exercise == "Rematore con manubri" }
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertEqual(Double(rows.last?.reps ?? 0), 12, accuracy: 1)
+        XCTAssertEqual(Double(gym.auto.store.detected(on: DayId.today).last?.dropReps ?? 0), 8, accuracy: 1)
+        XCTAssertEqual(gym.logs.count, 23)
     }
 
     func testSetsGoInThePlanByThemselves() throws {
