@@ -59,10 +59,10 @@ final class RepEngineTests: XCTestCase {
                 for (seed, kind) in [(3.0, 0.0), (4.5, 0.0), (3.0, 2.0)].enumerated() {
                     let sets = count(.init(reps: reps, seconds: kind.0, pause: kind.1), hz: hz, seed: UInt64(seed + reps))
                     let label = "\(reps) reps, \(kind.0) s, pause \(kind.1), \(hz) Hz"
-                    // with less than four reps on one side of the pause that side is too short to be recognised
-                    let parts = kind.1 > 0 && reps < 10 ? (reps - reps / 2 - 1)...reps : (reps - 1)...(reps + 1)
                     XCTAssertEqual(sets.count, 1, label)
-                    XCTAssertTrue(parts.contains(sets.first?.reps ?? 0), "\(label): \(sets.map(\.reps))")
+                    // five reps with a pause leave two on one side: too few to be recognised as reps
+                    let least = kind.1 > 0 && reps == 5 ? 2 : reps - 1
+                    XCTAssertTrue((least...(reps + 1)).contains(sets.first?.reps ?? 0), "\(label): \(sets.map(\.reps))")
                 }
             }
         }

@@ -23,6 +23,15 @@ class Conteggio(unittest.TestCase):
     def test_serie_simulate_a_50_hz(self): self.controlla(50, 1)
     def test_serie_simulate_alla_frequenza_dell_anello_di_serie(self): self.controlla(4.17, 1)
 
+    def test_pausa_a_meta_serie(self):
+        for fs in (25, 4.17):
+            for n in (8, 10, 15):
+                for pausa in (1.5, 2.0):
+                    for seme in range(5):
+                        t, x, _ = polso([(n, 3.0, pausa)], fs=fs, seme=seme)
+                        s = trova_serie(t, x)
+                        self.assertEqual(len(s), 1, (fs, n, pausa, seme)); self.assertLessEqual(abs(s[0].ripetizioni - n), 1, (fs, n, pausa, seme))
+
     def test_allenamento_intero(self):
         t, x, vere = polso([(10, 3, 0), (8, 3, 0), (12, 2.5, 0)])
         s = trova_serie(t, x)

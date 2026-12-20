@@ -8,7 +8,7 @@ from tempra_sensori.conteggio import conta, ricampiona, trova_serie
 from tempra_sensori.simulatore import polso
 
 FILE = Path(__file__).resolve().parents[2] / "ios" / "Tests" / "rep-vectors.json"
-CASI = {"tre serie a 20 Hz": (20, [(10, 2.5, 0), (8, 4, 0), (12, 2, 0)], 1), "con pausa, anello di serie": (4.17, [(8, 3, 2.5), (15, 2.5, 0)], 2),
+CASI = {"tre serie a 20 Hz": (20, [(10, 2.5, 0), (8, 4, 0), (12, 2, 0)], 1), "con pausa, anello di serie": (4.17, [(8, 3, 2.5), (10, 3, 2.0), (15, 2.5, 0)], 2),
         "lente": (10, [(5, 5, 0), (10, 4.5, 0)], 3), "solo riposo": (10, [], 4)}
 
 

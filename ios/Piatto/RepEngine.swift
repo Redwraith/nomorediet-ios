@@ -54,6 +54,7 @@ struct RepSettings {
     var ratio = 0.45            // its size against the median one
     var peak = 0.45             // prominence, as a share of the amplitude
     var minReps = 4
+    var half = 3                // reps on each side, when there is a pause in the middle
     var minDuration = 6.0       // s
 }
 
@@ -215,24 +216,36 @@ struct RepEngine {
         let h = Int(T * fs / 2)
 
         var tries: [(score: Double, peaks: [Int])] = []
+        var paused = false
         for sign in [1.0, -1.0] {
             let peaks = RepMath.peaks(z.map { $0 * sign }, distance: 0.6 * T * fs, prominence: s.peak * amplitude)
             let sure = peaks.filter { $0 >= c0 && $0 <= c1 && $0 - h >= 0 && $0 + h < y.count }
             guard sure.count >= 3 else { continue }
             let model = RepMath.medianWindow(y, at: sure, half: h)
             var votes: [Int: Double] = [:]
-            var group: [Int] = [], run: [Int] = []
+            var runs: [[Int]] = []
             for k in peaks {
                 let vote = RepMath.similarity(y, at: k, half: h, model: model)
                 votes[k] = vote.shape
                 guard vote.shape >= s.similarity, vote.size >= s.ratio, vote.size <= 1 / s.ratio else { continue }
-                if let l = run.last, Double(k - l) > max(1.9 * T, T + s.pause) * fs {
-                    if run.count > group.count { group = run }
-                    run = []
+                if let l = runs.last?.last, Double(k - l) <= max(1.9 * T, T + s.pause) * fs {
+                    runs[runs.count - 1].append(k)
+                } else {
+                    runs.append([k])
                 }
-                run.append(k)
             }
-            if run.count > group.count { group = run }
+            // a pause in the middle leaves two groups close together: one set, if both are made of reps
+            var groups: [(peaks: [Int], lastRun: Int)] = []
+            for r in runs {
+                if let g = groups.last, let end = g.peaks.last, min(r.count, g.lastRun) >= s.half, Double(r[0] - end) / fs - T < s.join {
+                    groups[groups.count - 1] = (g.peaks + r, r.count)
+                } else {
+                    groups.append((r, r.count))
+                }
+            }
+            var group: [Int] = []
+            for g in groups where g.peaks.count > group.count { group = g.peaks }
+            if group.count > (runs.map(\.count).max() ?? 0) { paused = true }
             if group.count >= s.minReps {
                 tries.append((group.reduce(0) { $0 + (votes[$1] ?? 0) } / Double(group.count), group))
             }
@@ -240,8 +253,9 @@ struct RepEngine {
         guard var best = tries.first else { return nil }
         if tries.count == 2 {
             let other = tries[1]
-            // the two ways almost always agree: when they differ by one, a rep is missing at one end of the set
-            if abs(best.peaks.count - other.peaks.count) == 1 {
+            // the two ways almost always agree: when they differ by one, or there is a pause, the shorter one has lost
+            // the reps at the edges
+            if best.peaks.count != other.peaks.count, paused || abs(best.peaks.count - other.peaks.count) == 1 {
                 if other.peaks.count > best.peaks.count { best = other }
             } else if other.score > best.score {
                 best = other

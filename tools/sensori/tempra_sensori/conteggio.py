@@ -29,6 +29,7 @@ class Soglie:
     rapporto: float = 0.45     # ampiezza contro quella mediana
     picco: float = 0.45        # prominenza, in quota dell'ampiezza
     minimo: int = 4            # ripetizioni
+    mezza: int = 3             # ripetizioni di ogni metà, quando c'è una pausa in mezzo
     durata: float = 6.0        # s
 
 
@@ -299,7 +300,7 @@ class Motore:
         c0, c1 = i - lo, j - lo
         amp = percentile(z[c0:c1], 0.9) - percentile(z[c0:c1], 0.1)
         h = int(T * FS / 2)
-        prove = []
+        prove, pausa = [], False
         for segno in (1, -1):
             pk = picchi(segno * z, 0.6 * T * FS, s.picco * amp)
             dentro = [k for k in pk if c0 <= k <= c1 and k - h >= 0 and k + h < len(y)]
@@ -308,19 +309,29 @@ class Motore:
             modello = np.median(np.stack([y[k - h:k + h + 1] for k in dentro]), 0)
             voti = {k: _simile(y, k, h, modello) for k in pk}
             buone = [k for k in pk if voti[k][0] >= s.somiglianza and s.rapporto <= voti[k][1] <= 1 / s.rapporto]
-            gruppo, attuale = [], []
+            gruppi = []
             for k in buone:
-                if attuale and k - attuale[-1] > max(1.9 * T, T + s.pausa) * FS:
-                    gruppo = max(gruppo, attuale, key=len)
-                    attuale = []
-                attuale.append(k)
-            gruppo = max(gruppo, attuale, key=len)
+                if gruppi and k - gruppi[-1][-1] <= max(1.9 * T, T + s.pausa) * FS:
+                    gruppi[-1].append(k)
+                else:
+                    gruppi.append([k])
+            # una pausa a metà lascia due gruppi vicini: sono la stessa serie, se tutti e due sono fatti di ripetizioni
+            uniti = []
+            for g in gruppi:
+                if uniti and min(len(g), uniti[-1][1]) >= s.mezza and (g[0] - uniti[-1][0][-1]) / FS - T < s.unione:
+                    uniti[-1] = (uniti[-1][0] + g, len(g))
+                else:
+                    uniti.append((g, len(g)))
+            gruppo = max((u[0] for u in uniti), key=len, default=[])
+            pausa = pausa or len(gruppo) > max(map(len, gruppi), default=0)
             if len(gruppo) >= s.minimo:
                 prove.append((float(np.mean([voti[k][0] for k in gruppo])), gruppo))
         if not prove:
             return None
-        # i due versi danno quasi sempre lo stesso numero: se differiscono di uno, a un capo della serie ne manca una
-        voto, g = max(prove, key=lambda k: (len(k[1]), k[0]) if abs(len(prove[0][1]) - len(prove[-1][1])) == 1 else (0, k[0]))
+        # i due versi danno quasi sempre lo stesso numero: se differiscono di uno, o c'è una pausa, quello che ne ha meno
+        # ha perso le ripetizioni ai bordi
+        piu = pausa or abs(len(prove[0][1]) - len(prove[-1][1])) == 1
+        voto, g = max(prove, key=lambda k: (len(k[1]) if piu else 0, k[0]))
         a, b = (base + lo + g[0]) / FS - T / 2, (base + lo + g[-1]) / FS + T / 2
         if b - a < s.durata:
             return None
