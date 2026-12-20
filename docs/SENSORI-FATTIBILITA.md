@@ -59,6 +59,19 @@ Con il bilanciere il polso quasi non ruota e resta solo l'accelerazione: a 3 s p
 
 Nella tua scheda: 17 caselle su 28 hanno la mano in movimento (Giorno 1 e 3 intere, più lo stacco rumeno). Il Giorno 2 è tutto a mani ferme.
 
+## Su quale esercizio va scritta la serie
+
+L'ordine della scheda non basta: in un jump set una serie persa sposterebbe tutte le successive sull'esercizio sbagliato. Come è orientata la mano in media distingue i due esercizi, anche alla frequenza dell'anello (11 allenamenti di prova, tutte le coppie di esercizi):
+
+| Situazione | A 25/s | A 4,17/s |
+|---|---|---|
+| L'ordine è giusto: resta giusto | 99,9% | 99,6% |
+| L'ordine è sfasato: viene raddrizzato | 98,0% | 96,8% |
+| Primo giro, esercizio mai visto: non viene scambiato | 97,9% | 98,2% |
+| Primo giro, esercizio già visto che la scheda non aspettava: riconosciuto | 80,5% | 80,3% |
+
+Vale dentro la stessa seduta: se l'anello gira sul dito il riferimento cambia. Due esercizi con la mano uguale e vicini nella scheda restano un caso difficile: si toccano e si spostano.
+
 ## Quale dispositivo
 
 | | Pro | Contro | Giudizio |

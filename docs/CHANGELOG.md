@@ -1,7 +1,7 @@
 # Tempra — Novità
 
 ## 5.7
-- Conteggio automatico (in prova): scegli anello o iPhone in Profilo → Anello e occhiali, apri la seduta e inizia. Le serie finiscono da sole nella scheda, con ripetizioni, peso, durata e recupero reale; quelle incerte hanno un "?" e si confermano o correggono con un tocco. Le correzioni migliorano i conteggi dopo.
+- Conteggio automatico (in prova): scegli anello o iPhone in Profilo → Anello e occhiali, apri la seduta e inizia. Le serie finiscono da sole nella scheda, con ripetizioni, peso, durata e recupero reale; quelle incerte hanno un "?" e si confermano o correggono con un tocco. Le correzioni migliorano i conteggi dopo. Se una serie va sull'esercizio sbagliato, tocca il nome e spostala.
 - Dove le mani stanno ferme (leg press, leg curl, leg extension…) anello e orologio non possono contare: l'app lo dice e propone la fotocamera.
 - "Prova una serie" e "Quanto è preciso": la precisione misurata su di te, esercizio per esercizio. Niente viene chiamato affidabile prima di 20 serie controllate.
 - Anello Colmi R02/R03 collegato direttamente, senza app né account del produttore: batteria, battito, SpO₂, passi e sonno. Non ancora provato su un anello vero.

@@ -27,6 +27,7 @@ I modelli nuovi stanno in un archivio a parte, `sensori.store`, con schema versi
 - Le ripetizioni previste dalla scheda non entrano mai nel conteggio.
 - Si conferma da sola solo una serie con certezza alta, in un esercizio già misurato. Le altre hanno il "?".
 - Un conteggio incerto non abbassa il peso della serie dopo.
+- L'esercizio lo dice la scheda; nei jump set lo corregge l'orientamento della mano, confrontato con le serie già fatte oggi. Toccando il nome della serie la si sposta.
 - Se premi "Serie fatta" prima del sensore, la serie resta una.
 - Due dispositivi sulla stessa serie: numeri uguali alzano la certezza, diversi la abbassano.
 - Dropset: quello che riparte entro 20 secondi dall'ultima serie è la sua coda, non la serie dell'esercizio dopo.
@@ -40,4 +41,4 @@ I modelli nuovi stanno in un archivio a parte, `sensori.store`, con schema versi
 ## Non ancora fatto
 - App per Apple Watch: prima va verificato che si installi con un Apple ID gratuito.
 - Collegamento diretto agli occhiali: prima va visto quale protocollo parla il G6 (i lettori per G5 sono in `tempra_sensori/occhiali.py`).
-- Riconoscere l'esercizio dal movimento: oggi lo decide l'ordine della scheda. Se salti un esercizio, correggi tu.
+- Riconoscere un esercizio di un altro blocco: se salti un blocco intero, la prima serie va spostata a mano; le successive seguono.

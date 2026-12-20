@@ -227,6 +227,24 @@
     "errore_medio": 0.5826771653543307,
     "errore_massimo": 12
    }
+  },
+  "esercizio": {
+   "ordine_giusto": {
+    "n": 1350,
+    "giusto": 0.9985185185185185
+   },
+   "ordine_sfasato": {
+    "n": 1350,
+    "giusto": 0.98
+   },
+   "secondo_non_ancora_visto": {
+    "n": 1320,
+    "giusto": 0.8045454545454546
+   },
+   "primo_giro_giusto": {
+    "n": 746,
+    "giusto": 0.9785522788203753
+   }
   }
  },
  {
@@ -456,6 +474,24 @@
     "entro1": 0.9072978303747534,
     "errore_medio": 0.5838264299802761,
     "errore_massimo": 12
+   }
+  },
+  "esercizio": {
+   "ordine_giusto": {
+    "n": 1349,
+    "giusto": 0.9985174203113417
+   },
+   "ordine_sfasato": {
+    "n": 1349,
+    "giusto": 0.9792438843587843
+   },
+   "secondo_non_ancora_visto": {
+    "n": 1314,
+    "giusto": 0.8059360730593608
+   },
+   "primo_giro_giusto": {
+    "n": 746,
+    "giusto": 0.9785522788203753
    }
   }
  },
@@ -687,6 +723,24 @@
     "errore_medio": 0.6257425742574257,
     "errore_massimo": 15
    }
+  },
+  "esercizio": {
+   "ordine_giusto": {
+    "n": 1318,
+    "giusto": 0.9954476479514416
+   },
+   "ordine_sfasato": {
+    "n": 1318,
+    "giusto": 0.9719271623672231
+   },
+   "secondo_non_ancora_visto": {
+    "n": 1321,
+    "giusto": 0.8130204390613172
+   },
+   "primo_giro_giusto": {
+    "n": 738,
+    "giusto": 0.978319783197832
+   }
   }
  },
  {
@@ -916,6 +970,24 @@
     "entro1": 0.8987854251012146,
     "errore_medio": 0.6437246963562753,
     "errore_massimo": 8
+   }
+  },
+  "esercizio": {
+   "ordine_giusto": {
+    "n": 1277,
+    "giusto": 0.9984338292873923
+   },
+   "ordine_sfasato": {
+    "n": 1277,
+    "giusto": 0.980422866092404
+   },
+   "secondo_non_ancora_visto": {
+    "n": 1263,
+    "giusto": 0.7996832937450514
+   },
+   "primo_giro_giusto": {
+    "n": 722,
+    "giusto": 0.981994459833795
    }
   }
  },
@@ -1147,6 +1219,24 @@
     "errore_medio": 0.6214574898785425,
     "errore_massimo": 7
    }
+  },
+  "esercizio": {
+   "ordine_giusto": {
+    "n": 1274,
+    "giusto": 0.9960753532182104
+   },
+   "ordine_sfasato": {
+    "n": 1274,
+    "giusto": 0.9678178963893249
+   },
+   "secondo_non_ancora_visto": {
+    "n": 1265,
+    "giusto": 0.8031620553359684
+   },
+   "primo_giro_giusto": {
+    "n": 715,
+    "giusto": 0.9818181818181818
+   }
   }
  },
  {
@@ -1377,6 +1467,24 @@
     "errore_medio": 1.260485651214128,
     "errore_massimo": 18
    }
+  },
+  "esercizio": {
+   "ordine_giusto": {
+    "n": 1188,
+    "giusto": 0.9974747474747475
+   },
+   "ordine_sfasato": {
+    "n": 1188,
+    "giusto": 0.9638047138047138
+   },
+   "secondo_non_ancora_visto": {
+    "n": 1033,
+    "giusto": 0.7802516940948693
+   },
+   "primo_giro_giusto": {
+    "n": 707,
+    "giusto": 0.9816124469589816
+   }
   }
  },
  {
@@ -1606,6 +1714,24 @@
     "entro1": 0.5603448275862069,
     "errore_medio": 1.6867816091954022,
     "errore_massimo": 6
+   }
+  },
+  "esercizio": {
+   "ordine_giusto": {
+    "n": 828,
+    "giusto": 0.9975845410628019
+   },
+   "ordine_sfasato": {
+    "n": 828,
+    "giusto": 0.9541062801932367
+   },
+   "secondo_non_ancora_visto": {
+    "n": 587,
+    "giusto": 0.7120954003407155
+   },
+   "primo_giro_giusto": {
+    "n": 561,
+    "giusto": 0.9857397504456328
    }
   }
  }
