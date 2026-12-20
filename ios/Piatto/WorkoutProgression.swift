@@ -157,6 +157,7 @@ enum ExerciseSwaps {
             Option(name: "Front squat", pattern: "squat", cue: "Gomiti alti, busto dritto."),
             Option(name: "Belt squat", pattern: "squat", cue: "Busto eretto, scendi sotto il parallelo."),
             Option(name: "Leg press", pattern: "squat", cue: "Scendi finché il bacino non si stacca dallo schienale."),
+            Option(name: "Leg press 45° singola piedi alti", pattern: "squat", cue: "Una gamba alla volta, piede in alto sulla pedana, spingi con il tallone."),
             Option(name: "Hack squat", pattern: "squat", cue: "Piedi a metà pedana, scendi profondo."),
             Option(name: "Goblet squat", pattern: "squat", cue: "Manubrio al petto, gomiti tra le ginocchia."),
             Option(name: "Squat al multipower", pattern: "squat", cue: "Piedi leggermente avanti, scendi sotto il parallelo."),
@@ -191,6 +192,7 @@ enum ExerciseSwaps {
             Option(name: "Spanish squat con elastico", pattern: "squat", cue: "Elastico dietro le ginocchia, busto dritto."),
             Option(name: "Leg extension", pattern: "leg_ext", cue: "Sali fino quasi a distendere."),
             Option(name: "Leg extension monolaterale", pattern: "leg_ext", cue: "Una gamba alla volta, pausa in alto."),
+            Option(name: "Leg extension reclinata", pattern: "leg_ext", cue: "Schienale indietro: il retto femorale lavora allungato."),
             Option(name: "Sissy squat assistito", pattern: "squat", cue: "Ginocchia avanti, tieniti a un appoggio."),
         ],
         "calf": [
@@ -239,6 +241,7 @@ enum ExerciseSwaps {
         "curl": [
             Option(name: "Curl con bilanciere EZ", pattern: "curl", cue: "Gomiti fermi, scendi completamente."),
             Option(name: "Curl Bayesian al cavo", pattern: "curl", cue: "Cavo alle spalle, gomito dietro al busto."),
+            Option(name: "Matter curl", pattern: "curl", cue: "Su panca inclinabile: parti da 60° e adatta l'angolo alla spalla."),
             Option(name: "Curl alla panca Scott", pattern: "curl", cue: "Braccio sul cuscino, distendi in basso."),
             Option(name: "Curl con corda al cavo", pattern: "curl", cue: "Presa a martello, gomiti fermi."),
             Option(name: "Curl con manubri", pattern: "curl", cue: "Gomiti fermi ai fianchi."),
@@ -255,6 +258,7 @@ enum ExerciseSwaps {
         ],
         "tri_push": [
             Option(name: "Push-down monolaterale al cavo", pattern: "tri_push", cue: "Un braccio alla volta, gomito fermo."),
+            Option(name: "Push-down monobraccio con maniglia", pattern: "tri_push", cue: "Maniglia singola al cavo alto, gomito fermo al fianco."),
             Option(name: "Dip su panca", pattern: "tri_push", cue: "Mani sulla panca dietro di te, scendi a 90°."),
             Option(name: "Panca presa stretta", pattern: "tri_push", cue: "Mani alla larghezza delle spalle, gomiti vicini."),
             Option(name: "Push-down al cavo", pattern: "tri_push", cue: "Gomiti fermi ai fianchi."),
@@ -458,6 +462,12 @@ enum SetWave {
     }
 
     static func sets(on date: Date = .now, start: Date = start) -> Int { 3 + week(on: date, start: start) }
+
+    /// Monday the current three-week cycle started: the week with 3 sets in jump set A.
+    static func cycleStart(on date: Date = .now, start: Date = start) -> Date {
+        let monday = mondayOf(date)
+        return Calendar.current.date(byAdding: .day, value: -7 * week(on: date, start: start), to: monday) ?? monday
+    }
 
     /// Picks the week of the wave for this week (3, 4 or 5 sets), moving the start back accordingly.
     static func setThisWeek(sets: Int, today: Date = .now) {

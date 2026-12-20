@@ -110,9 +110,17 @@ enum AutoProgress {
         var top: Double { sets.map(\.kg).max() ?? 0 }
         /// Reps of the sets done with the heaviest load of the session.
         var topReps: [Int] { sets.filter { $0.kg >= top }.map(\.reps) }
+        /// Lightest load used, body weight left out.
+        var lightest: Double { sets.map(\.kg).filter { $0 > 0 }.min() ?? 0 }
+        /// The load came down during the session, after a set under `minimum` reps.
+        func lowered(under minimum: Int) -> Bool {
+            zip(sets, sets.dropFirst()).contains { pair in pair.0.reps < minimum && pair.1.kg < pair.0.kg }
+        }
+        /// The first set was in the range and only later ones needed less load: tiredness, not a wrong load.
+        func loweredLate(under minimum: Int) -> Bool { (sets.first?.reps ?? 0) >= minimum && lowered(under: minimum) }
     }
 
-    enum Kind: Equatable { case first, moreReps, moreLoad, restart }
+    enum Kind: Equatable { case first, moreReps, moreLoad, restart, lower }
 
     struct Target: Equatable {
         var kind: Kind
@@ -127,6 +135,15 @@ enum AutoProgress {
         return Equipment.needs(name).contains(.manubri) ? 2 : 2.5
     }
 
+    /// Load for the next set of the same exercise. Under the rep range it comes down (×0.925, rounded down to the
+    /// plates available) to get back in the range; it never goes up during a session, only from the next one.
+    static func nextLoad(_ exercise: Exercise, kg: Double, reps: Int) -> Double {
+        guard kg > 0, reps < exercise.minReps else { return kg }
+        let jump = step(for: exercise.name, kg: kg)
+        return min(kg, max(jump, ((kg * 0.925) / jump + 1e-9).rounded(.down) * jump))
+    }
+
+    /// `logs` in the order the sets were done.
     static func sessions(_ logs: [(day: String, kg: Double, reps: Int)], before today: String = DayId.today) -> [Session] {
         Dictionary(grouping: logs.filter { $0.day < today }, by: \.day)
             .map { Session(day: $0.key, sets: $0.value.map { (kg: $0.kg, reps: $0.reps) }) }
@@ -139,11 +156,29 @@ enum AutoProgress {
             return Target(kind: .first, kg: 0, reps: exercise.minReps,
                           message: "Prima volta: scegli un carico con cui fai \(exercise.minReps)–\(exercise.maxReps) ripetizioni fermandoti 1–2 prima del limite.")
         }
+        let first = last.sets[0]
+        // the first set was already under the range: the load was wrong, start from the lightest one used
+        // (or one step lighter, if it never came down and the last set was still short)
+        if first.kg > 0, first.reps < exercise.minReps {
+            let start = last.lightest < first.kg ? last.lightest : nextLoad(exercise, kg: first.kg, reps: last.sets.last?.reps ?? 0)
+            return Target(kind: .lower, kg: start, reps: exercise.minReps,
+                          message: "L'ultima volta la prima serie era sotto le \(exercise.minReps) ripetizioni: oggi parti da \(start.it(1)) kg.")
+        }
+        // only the last sets needed less load: same start as last time, no increase; twice in a row, start lighter
+        if last.loweredLate(under: exercise.minReps) {
+            if let before = history.dropLast().last, before.loweredLate(under: exercise.minReps) {
+                return Target(kind: .lower, kg: last.lightest, reps: exercise.minReps,
+                              message: "Due sedute di fila hai dovuto scendere: oggi parti da \(last.lightest.it(1)) kg e tieni tutte le serie nel range.")
+            }
+            return Target(kind: .moreReps, kg: first.kg, reps: min(exercise.maxReps, first.reps),
+                          message: "Riparti da \(first.kg.it(1)) kg: il calo nelle ultime serie era stanchezza.")
+        }
         let kg = last.top, reps = last.topReps
         let jump = step(for: exercise.name, kg: kg)
         let low = reps.min() ?? 0
-        // every planned set at the top of the range: more load
-        if reps.count >= exercise.sets, low >= exercise.maxReps {
+        // every set planned today was at the top of the range last time: more load (with 5 sets done and 3 planned,
+        // the first three decide: the last two are tiredness)
+        if reps.count >= exercise.sets, (reps.prefix(exercise.sets).min() ?? 0) >= exercise.maxReps {
             if kg <= 0 {
                 return Target(kind: .moreLoad, kg: 0, reps: exercise.maxReps,
                               message: "Tutte le serie a \(exercise.maxReps): aggiungi un po' di zavorra oppure una serie.")

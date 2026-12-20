@@ -123,70 +123,76 @@ enum WorkoutPlan {
 
     /// Simone's plan: his exercises (no squat, lunges, hip thrust, calf raises or ab work; cables and machines for
     /// rows and pulldowns; dumbbell press with neutral grip or chest press first).
+    /// Revised on 20/12/2026 (docs/REGOLE-COACH.md): jump set A follows the 3-4-5 wave, so a second exercise for the
+    /// same muscle has 2 sets and no muscle goes over 7 direct sets in a session; about 12 sets a week for the main
+    /// groups; pairs never share a muscle; longer rests; every group has work in the stretched position.
     static let nomoredietDays: [WorkoutDay] = [
         WorkoutDay(name: "Giorno 1", focus: "Upper A · petto e dorso", blocks: [
-            ExerciseBlock(label: "A", restSeconds: 90, exercises: [
+            ExerciseBlock(label: "A", restSeconds: 120, exercises: [
                 e("Panca piana manubri presa neutra", "push_h", 3, "6–10", "1–2", "Palmi uno verso l'altro, gomiti a 45°, scendi fino al petto.", "Pausa di 1 s in basso con il petto allungato."),
                 e("Lat machine presa neutra", "pull_v", 3, "6–10", "1–2", "Tira i gomiti verso i fianchi, petto alto.", "In alto lascia salire le scapole e senti il dorsale tirare.")]),
-            ExerciseBlock(label: "B", restSeconds: 75, exercises: [
-                e("Croci ai cavi", "fly", 3, "12–15", "1", "Cavi all'altezza delle spalle, apri ad arco con i gomiti morbidi.", "Lascia aprire le braccia finché il petto si allunga."),
-                e("Row singolo al cavo seduto", "pull_h", 3, "10–12", "1", "Un braccio alla volta, gomito verso l'anca, busto fermo.", "In avanti lascia allungare il dorsale e ruota appena il busto.")]),
-            ExerciseBlock(label: "C", restSeconds: 60, exercises: [
-                e("Estensioni dietro la nuca al cavo basso", "tri_oh", 3, "12–15", "1", "Di spalle al cavo basso, corda dietro la nuca, distendi le braccia in alto.", "Braccio sopra la testa: il capo lungo del tricipite lavora allungato."),
-                e("Curl su panca inclinata", "curl", 3, "10–15", "1", "Braccia dietro il busto, sali senza portare avanti il gomito.", "Partenza a braccio disteso dietro al corpo.")]),
+            ExerciseBlock(label: "B", restSeconds: 90, exercises: [
+                e("Croci ai cavi", "fly", 2, "12–15", "1", "Cavi all'altezza delle spalle, apri ad arco con i gomiti morbidi.", "Lascia aprire le braccia finché il petto si allunga."),
+                e("Row singolo al cavo seduto", "pull_h", 2, "12–15", "1", "Un braccio alla volta, gomito verso l'anca, busto fermo.", "In avanti lascia allungare il dorsale e ruota appena il busto.")]),
+            ExerciseBlock(label: "C", restSeconds: 75, exercises: [
+                e("Alzate laterali al cavo", "raise_l", 3, "12–15", "0–1", "Cavo dietro al corpo, sali lento fino all'altezza delle spalle.", "Parti con il braccio davanti al bacino."),
+                e("Estensioni dietro la nuca al cavo basso", "tri_oh", 3, "12–15", "1", "Di spalle al cavo basso, corda dietro la nuca, distendi le braccia in alto.", "Braccio sopra la testa: il capo lungo del tricipite lavora allungato.")]),
+            ExerciseBlock(label: "D", restSeconds: 75, exercises: [
+                e("Curl su panca inclinata", "curl", 3, "12–15", "1", "Braccia dietro il busto, sali senza portare avanti il gomito.", "Partenza a braccio disteso dietro al corpo."),
+                e("Alzate posteriori al cavo", "rear_fly", 3, "12–15", "1", "Un cavo per mano incrociato, apri le braccia indietro con i gomiti morbidi.", "Lascia incrociare le braccia davanti al petto.")]),
         ]),
         WorkoutDay(name: "Giorno 2", focus: "Lower A · quadricipiti e femorali", blocks: [
             ExerciseBlock(label: "A", restSeconds: 120, exercises: [
                 e("Leg press 45°", "squat", 3, "6–10", "1–2", "Piedi a metà pedana, scendi finché il bacino resta appoggiato.", "Discesa lenta e profonda."),
                 e("Leg curl seduto", "leg_curl", 3, "6–10", "1–2", "Busto inclinato in avanti, controlla la risalita.", "Da seduto il femorale lavora più allungato.")]),
-            ExerciseBlock(label: "B", restSeconds: 75, exercises: [
-                e("Leg extension", "leg_ext", 3, "12–15", "1", "Sali fino quasi a distendere, pausa di 1 s in alto.", "Scendi fino a ginocchio ben piegato."),
-                e("Leg curl singolo con ginocchio appoggiato", "leg_curl", 3, "10–12", "1", "Una gamba alla volta, ginocchio sul cuscino, bacino fermo.", "Lascia distendere completamente il ginocchio.")]),
-            ExerciseBlock(label: "C", restSeconds: 60, exercises: [
+            ExerciseBlock(label: "B", restSeconds: 90, exercises: [
+                e("Leg extension", "leg_ext", 2, "12–15", "1", "Schienale reclinato se si può, pausa di 1 s in alto.", "Scendi fino a ginocchio ben piegato."),
+                e("Leg curl singolo con ginocchio appoggiato", "leg_curl", 2, "12–15", "1", "Una gamba alla volta, ginocchio sul cuscino, bacino fermo.", "Lascia distendere completamente il ginocchio.")]),
+            ExerciseBlock(label: "C", restSeconds: 75, exercises: [
                 e("Adductor machine", "adductor", 3, "12–15", "1", "Chiudi le gambe lentamente, 1 s di stretta.", "Apri il più possibile senza fastidio all'inguine."),
                 e("Abductor machine", "abductor", 3, "12–15", "1", "Busto leggermente in avanti per i glutei, apri lento.", "Torna piano senza far sbattere i pesi.")]),
         ]),
         WorkoutDay(name: "Giorno 3", focus: "Upper B · spalle e dorso", blocks: [
-            ExerciseBlock(label: "A", restSeconds: 90, exercises: [
+            ExerciseBlock(label: "A", restSeconds: 120, exercises: [
                 e("Chest press alla macchina", "push_h", 3, "6–10", "1–2", "Maniglie all'altezza del petto, spingi senza bloccare i gomiti.", "Torna indietro finché il petto si allunga."),
                 e("Pulldown al cavo alto", "pull_v", 3, "6–10", "1–2", "Porta la barra al petto alto, gomiti verso il basso.", "Braccia distese in alto a ogni ripetizione.")]),
-            ExerciseBlock(label: "B", restSeconds: 75, exercises: [
+            ExerciseBlock(label: "B", restSeconds: 90, exercises: [
                 e("Alzate laterali al cavo", "raise_l", 3, "12–15", "0–1", "Cavo dietro al corpo, sali lento fino all'altezza delle spalle.", "Parti con il braccio davanti al bacino."),
-                e("Row singolo ai cavi da terra", "pull_h", 3, "10–12", "1", "Cavo basso, un braccio alla volta, tira verso l'anca.", "Lascia allungare il dorsale in avanti.")]),
-            ExerciseBlock(label: "C", restSeconds: 60, exercises: [
-                e("Lat singola al cavo alto", "pull_v", 3, "10–12", "1", "Un braccio alla volta, gomito verso il fianco.", "In alto lascia salire la spalla."),
                 e("Estensioni dietro la nuca al cavo basso", "tri_oh", 3, "12–15", "1", "Corda dietro la nuca, gomiti vicini alla testa.", "Scendi finché il tricipite si allunga.")]),
-            ExerciseBlock(label: "D", restSeconds: 60, exercises: [
+            ExerciseBlock(label: "C", restSeconds: 90, exercises: [
+                e("Croci ai cavi dal basso", "fly", 2, "12–15", "1", "Cavi in basso, porta le mani verso l'alto davanti al petto.", "Lascia tornare le braccia finché il petto alto si allunga."),
+                e("Row singolo ai cavi da terra", "pull_h", 2, "12–15", "1", "Cavo basso, un braccio alla volta, tira verso l'anca.", "Lascia allungare il dorsale in avanti.")]),
+            ExerciseBlock(label: "D", restSeconds: 75, exercises: [
                 e("Face pull al cavo", "face_pull", 3, "12–15", "1", "Corda verso la fronte aprendo i gomiti.", "Lascia distendere le braccia in avanti."),
-                e("Curl al cavo singolo in piedi", "curl", 3, "10–15", "1", "Un braccio alla volta, gomito fermo al fianco.", "Scendi fino a braccio disteso.")]),
+                e("Curl al cavo singolo in piedi", "curl", 3, "12–15", "1", "Un braccio alla volta, gomito fermo al fianco.", "Scendi fino a braccio disteso.")]),
         ]),
         WorkoutDay(name: "Giorno 4", focus: "Lower B · femorali e glutei", blocks: [
             ExerciseBlock(label: "A", restSeconds: 120, exercises: [
                 e("Stacco rumeno con manubri", "hinge", 3, "6–10", "1–2", "Anche indietro, schiena neutra, manubri vicini alle gambe.", "Scendi finché senti tirare i femorali."),
-                e("Leg press 45° singola piedi alti", "squat", 3, "6–10", "1–2", "Una gamba alla volta, piede in alto sulla pedana, spingi con il tallone.", "Scendi profondo: glutei e femorali in allungamento.")]),
-            ExerciseBlock(label: "B", restSeconds: 75, exercises: [
-                e("Leg curl seduto", "leg_curl", 3, "10–12", "1", "Busto in avanti, punte verso di te.", "Lascia distendere completamente il ginocchio."),
-                e("Leg extension", "leg_ext", 3, "12–15", "1", "Schienale reclinato, sali fino quasi a distendere.", "Scendi lento.")]),
-            ExerciseBlock(label: "C", restSeconds: 60, exercises: [
-                e("Leg curl singolo con ginocchio appoggiato", "leg_curl", 3, "10–12", "1", "Una gamba alla volta, bacino fermo.", "Distendi completamente in basso."),
-                e("Abductor machine", "abductor", 3, "12–15", "1", "Busto in avanti, apri lento.", "Torna piano.")]),
+                e("Leg extension", "leg_ext", 3, "8–12", "1–2", "Schienale reclinato se si può, sali fino quasi a distendere.", "Scendi lento fino a ginocchio ben piegato.")]),
+            ExerciseBlock(label: "B", restSeconds: 90, exercises: [
+                e("Leg press 45° singola piedi alti", "squat", 2, "12–15", "1–2", "Una gamba alla volta, piede in alto sulla pedana, spingi con il tallone.", "Scendi profondo: glutei e femorali in allungamento."),
+                e("Leg curl seduto", "leg_curl", 2, "12–15", "1", "Busto in avanti, punte verso di te.", "Lascia distendere completamente il ginocchio.")]),
+            ExerciseBlock(label: "C", restSeconds: 75, exercises: [
+                e("Abductor machine", "abductor", 3, "12–15", "1", "Busto in avanti, apri lento.", "Torna piano."),
+                e("Adductor machine", "adductor", 3, "12–15", "1", "Chiudi lento, 1 s di stretta.", "Apri senza fastidio all'inguine.")]),
         ]),
     ]
 
     static let why = [
-        "Jump set: alterni due esercizi che non usano gli stessi muscoli (spinta/tirata, gambe/spalle). Riposi tra uno e l'altro, così la seduta dura circa la metà senza perdere ripetizioni.",
-        "Allungamento: ogni esercizio è scelto o eseguito per caricare il muscolo quando è lungo (discese profonde, braccio sopra la testa, leg curl da seduto). A fine serie puoi aggiungere mezze ripetizioni nella parte allungata.",
-        "Volume: circa 10–16 serie a settimana per gruppo muscolare, ognuno allenato 2 volte, con 0–2 ripetizioni di riserva (RIR). Spalle e dorso hanno la priorità: dorso 2 volte con lat pulldown, lat machine presa neutra e rematore monolaterale al cavo; alzate laterali 4 volte a settimana; deltoide posteriore 2 volte.",
-        "Progressione a mesi, come nella tua scheda: mese 1 serie e ripetizioni base (+1 ripetizione o +2,5 kg a settimana), mese 2 tempo 3-1-1-0 con carichi −10%, mese 3 intensificatori (rest-pause e dropset doppi), con una settimana di scarico alla fine di ogni mese.",
-        "Doppia progressione: quando fai il massimo delle ripetizioni in tutte le serie al RIR indicato, aumenta il carico del 2,5–5%.",
+        "Jump set: alterni due esercizi che non usano lo stesso muscolo. La serie è fatta quando li hai eseguiti entrambi, poi recuperi: così la seduta resta sotto l'ora.",
+        "Serie: il jump set A fa 3 serie la prima settimana, poi 4, poi 5, e riparte da 3. Gli altri fanno 2 o 3 serie da 12–15 con un dropset all'ultima. Nessun muscolo supera le 7 serie dirette a seduta.",
+        "Allungamento: ogni gruppo ha almeno un esercizio che lo carica quando è lungo (croci ai cavi, curl su panca inclinata, tricipiti sopra la testa, leg curl da seduto, stacco rumeno).",
+        "Carico: prima più ripetizioni, poi più chili. Se una serie finisce sotto il range scendi di circa il 7% per quella dopo; si sale solo dalla seduta successiva.",
+        "Volume: alla fine di ogni ciclo di 3 settimane il coach guarda come sono andati gli esercizi e come ti senti, e ti propone più serie, meno serie o un cambio. Decidi tu.",
     ]
 
     static let refs = [
-        Reference(first: "Wolf", year: "2025", journal: "PeerJ", doi: "10.7717/peerj.18904", finding: "Le mezze ripetizioni in allungamento danno la stessa crescita del movimento completo: conta enfatizzare la posizione allungata."),
-        Reference(first: "McMahon", year: "2026", journal: "J Strength Cond Res", doi: "10.1519/JSC.0000000000005561", finding: "Parziali a muscolo lungo con carichi moderati: ipertrofia simile al ROM completo con carichi alti."),
-        Reference(first: "Chien", year: "2026", journal: "J Funct Morphol Kinesiol", doi: "10.3390/jfmk11030370", finding: "Revisione sui paired set: alternare gli esercizi durante il recupero riduce la durata della seduta del 45–50%."),
-        Reference(first: "Janicijevic", year: "2026", journal: "J Sports Sci", doi: "10.1080/02640414.2026.2637204", finding: "Superset contro serie tradizionali: adattamenti simili con molto meno tempo di recupero."),
-        Reference(first: "Brummer", year: "2026", journal: "Front Public Health", doi: "10.3389/fpubh.2026.1872337", finding: "Strategie per allenarsi in meno tempo, superset compresi, mantenendo l'efficacia."),
+        Reference(first: "Schoenfeld", year: "2017", journal: "J Sports Sci", doi: "10.1080/02640414.2016.1210197", finding: "Più serie settimanali, più crescita: relazione dose-risposta."),
+        Reference(first: "Pelland", year: "2026", journal: "Sports Med", doi: "10.1007/s40279-025-02344-w", finding: "Il volume continua ad aiutare, ma con rendimenti decrescenti."),
+        Reference(first: "Barsuhn", year: "2025", journal: "J Appl Physiol", doi: "10.1152/japplphysiol.00476.2024", finding: "In uomini allenati, aumentare del 30–60% le serie non ha dato più massa che mantenerle (campione piccolo, 8 settimane)."),
+        Reference(first: "Wolf", year: "2025", journal: "PeerJ", doi: "10.7717/peerj.18904", finding: "Le mezze ripetizioni in allungamento danno la stessa crescita del movimento completo: conta la posizione allungata."),
+        Reference(first: "Chien", year: "2026", journal: "J Funct Morphol Kinesiol", doi: "10.3390/jfmk11030370", finding: "Revisione sui paired set: alternare gli esercizi durante il recupero rende la seduta più efficiente."),
     ]
 
     /// Exercises Tempra adds to the last session of the Calendar plan (femorali/glutei had only 4).
@@ -228,6 +234,32 @@ enum WorkoutPlan {
     /// Names a day's sets can be logged under on `logDay`: the plan exercise, its alternatives, the swap used that day.
     static func names(_ day: WorkoutDay, on logDay: String) -> Set<String> {
         Set(day.blocks.flatMap { $0.exercises.flatMap { e in [e.name] + e.busy + [ExerciseSwaps.swap(for: e.name, day: logDay)?.name].compactMap { $0 } } })
+    }
+
+    /// The plan trains this exercise with different rep ranges on different days (6–10 in one, 12–15 in another).
+    static func hasTwoRanges(_ name: String) -> Bool {
+        var ranges = Set<String>()
+        for day in days {
+            for (index, block) in day.blocks.enumerated() {
+                for exercise in block.exercises where ExerciseSwaps.resolved(exercise).name == name {
+                    ranges.insert(SessionRules.apply(exercise, block: index, phase: .finished).reps)
+                }
+            }
+        }
+        return ranges.count > 1
+    }
+
+    /// Past sessions of an exercise to progress from on the plan day `dayName`, oldest first. With two rep ranges each
+    /// day follows its own sessions: 50 kg × 9 on the heavy day is not a short set for the 12–15 of the light one.
+    /// `logs` in the order the sets were done.
+    static func history(of name: String, dayName: String, logs: [(day: String, exercise: String, kg: Double, reps: Int)]) -> [AutoProgress.Session] {
+        let mine = logs.filter { $0.exercise == name }
+        let sessions = AutoProgress.sessions(mine.map { (day: $0.day, kg: $0.kg, reps: $0.reps) })
+        guard !sessions.isEmpty, let today = days.firstIndex(where: { $0.name == dayName }), hasTwoRanges(name) else { return sessions }
+        return sessions.filter { session in
+            let names = Set(logs.filter { $0.day == session.day }.map(\.exercise))
+            return dayIndex(exercises: names, on: session.day) == today
+        }
     }
 
     /// The plan day a session belongs to: the one with the most of its exercises logged.
@@ -852,14 +884,20 @@ enum SessionRules {
     static func adjustment(day: String, block: String) -> Int { UserDefaults.standard.integer(forKey: "sets.adjust.\(day).\(block)") }
     static func setAdjustment(_ v: Int, day: String, block: String) { UserDefaults.standard.set(v, forKey: "sets.adjust.\(day).\(block)") }
 
+    /// Sets of an exercise when jump set A does `waveSets`: the other blocks do the 2 or 3 written in the plan.
+    /// An exercise of A written with 2 sets stays one set behind the wave (2, 3, 4): lighter cycles.
+    static func plannedSets(_ exercise: Exercise, block: Int, waveSets: Int) -> Int {
+        block == 0 ? (exercise.sets < 3 ? waveSets - 1 : waveSets) : min(3, max(exercise.sets, 1))
+    }
+
     static func apply(_ exercise: Exercise, block: Int, phase: Progression.Phase, adjust: Int = 0, on date: Date = .now) -> Exercise {
         var e = exercise
         if block == 0 {
-            e.sets = phase == .deload ? 2 : SetWave.sets(on: date)
+            e.sets = phase == .deload ? 2 : plannedSets(exercise, block: block, waveSets: SetWave.sets(on: date))
             if e.maxReps > 12 { e.reps = "6-10" }
             e.dropset = nil
         } else {
-            e.sets = phase == .deload ? 2 : min(3, max(e.sets, 1))
+            e.sets = phase == .deload ? 2 : plannedSets(exercise, block: block, waveSets: 0)
             e.reps = "12-15"
             e.dropset = phase == .deload ? nil : dropset
         }
@@ -893,16 +931,23 @@ enum Strength {
             ("lat machine", 0.7, 0.3), ("pulldown", 0.7, 0.3), ("rematore", 0.7, 0.3), ("pulley", 0.7, 0.3), ("trazioni", 1.0, 0.3),
             ("military", 0.55, 0.22), ("lento", 0.55, 0.22), ("shoulder press", 0.55, 0.22), ("alzate", 0.2, 0.08),
             ("face pull", 0.3, 0.1), ("curl", 0.35, 0.13), ("french", 0.3, 0.12), ("push down", 0.35, 0.12), ("pushdown", 0.35, 0.12),
-            ("tricipiti", 0.35, 0.12), ("dip", 1.0, 0.3), ("crunch", 0.4, 0.1),
+            ("push-down", 0.35, 0.12), ("tricipiti", 0.35, 0.12), ("estensioni", 0.35, 0.12), ("dip", 1.0, 0.3), ("crunch", 0.4, 0.1),
+            ("row", 0.7, 0.3), ("lat ", 0.7, 0.3),
         ]
-        for (word, machine, perHand) in table where n.contains(word) { return dumbbell ? perHand : machine }
-        return dumbbell ? 0.15 : 0.5
+        // one arm or one leg at a time, or one cable per hand, moves about half
+        let oneSide = ["singol", "monolateral", "monobraccio", "monopodalic"].contains { n.contains($0) }
+            || ((n.contains("alzate") || n.contains("croci")) && (n.contains("cavo") || n.contains("cavi")))
+        let single = oneSide ? 0.5 : 1.0
+        for (word, machine, perHand) in table where n.contains(word) { return dumbbell ? perHand : machine * single }
+        return dumbbell ? 0.15 : 0.5 * single
     }
 
     /// Kilos to load for `reps` and whether they are only estimated.
     static func suggest(_ exercise: Exercise, reps: Int, logs: [(kg: Double, reps: Int)], bodyKg: Double, female: Bool) -> (kg: Double, estimated: Bool) {
-        let step = AutoProgress.step(for: exercise.name, kg: 20)
-        func rounded(_ v: Double) -> Double { max(step, (v / step).rounded() * step) }
+        func rounded(_ v: Double) -> Double {
+            let step = AutoProgress.step(for: exercise.name, kg: v)
+            return max(step, (v / step).rounded() * step)
+        }
         if let best = logs.filter({ $0.kg > 0 && $0.reps > 0 }).map({ oneRepMax(kg: $0.kg, reps: $0.reps) }).max() {
             return (rounded(load(for: best, reps: reps)), false)
         }

@@ -13,6 +13,9 @@ struct CoachTab: View {
     @Query private var dayInfos: [DayInfo]
     @Query private var sets: [SetLog]
 
+    @State private var showReview = false
+    @State private var showCheckIn = false
+
     private var todayEntries: [FoodEntry] { entries.filter { $0.day == DayId.today } }
     private var totals: Nutrients { todayEntries.reduce(.zero) { $0 + $1.nutrients } }
     private var kind: DayKind { DayKind.of(DayId.today, saved: dayInfos.first { $0.day == DayId.today }?.kind, profile: store.profile) }
@@ -46,6 +49,14 @@ struct CoachTab: View {
                         .glassCard(18)
                     }
                     .buttonStyle(.plain)
+                    HStack(spacing: 12) {
+                        Button { showCheckIn = true } label: { Label("Come stai?", systemImage: "heart.text.square").frame(maxWidth: .infinity) }
+                            .glassButton()
+                            .accessibilityIdentifier("coach-checkin")
+                        Button { showReview = true } label: { Label("Il tuo ciclo", systemImage: "checklist").frame(maxWidth: .infinity) }
+                            .glassButton()
+                            .accessibilityIdentifier("coach-review")
+                    }
                     if let score = health.readiness { readinessCard(score) }
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Consigli di oggi").font(.headline)
@@ -74,6 +85,16 @@ struct CoachTab: View {
             .background(AppBackground())
             .navigationTitle("Coach")
             .refreshable { Sync.syncHealth(context: context) }
+            .sheet(isPresented: $showReview) { ReviewSheet() }
+            .sheet(isPresented: $showCheckIn) {
+                NavigationStack {
+                    ScrollView { CheckInView().padding(16) }
+                        .navigationTitle("Come stai?")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fine") { showCheckIn = false } } }
+                }
+                .presentationDetents([.medium, .large])
+            }
         }
     }
 
@@ -153,7 +174,9 @@ struct CoachTab: View {
         if !weights.contains(where: { $0.day == DayId.today }) && hour < 12 {
             out.append(Tip(icon: "scalemass.fill", color: .blue, text: "Pesati ora, a digiuno e dopo il bagno: è il momento più affidabile."))
         }
-        if let steps = health.steps, steps < 6000, hour >= 16 {
+        if let goal = store.profile.stepGoal, let steps = health.steps, steps < goal, hour >= 12 {
+            out.append(Tip(icon: "figure.walk", color: .teal, text: "\(steps.it()) passi su \(goal.it()): te ne mancano \((goal - steps).it())."))
+        } else if let steps = health.steps, steps < 6000, hour >= 16 {
             out.append(Tip(icon: "figure.walk", color: .teal, text: "\(steps.it()) passi finora: una camminata di 20 minuti ne aggiunge circa 2.500."))
         }
         if out.isEmpty {

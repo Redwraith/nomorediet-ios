@@ -4,7 +4,9 @@ import SwiftUI
 /// One block of the session (a single exercise, or a jump set of two) in a compact card:
 /// one row per exercise with today's target, the sets done and the kg / reps fields, and ONE button
 /// "Serie N fatta" that records the set of every exercise of the block, then starts the rest.
-/// In a jump set, set N is done when both exercises have done their N-th set.
+/// In a jump set, set N is done when both exercises have done their N-th set; when one of them is ahead (sets told
+/// by voice) or has fewer sets, the button records only the one that is behind.
+/// A set under the rep range lowers the load written for the next one; it never goes up during the session.
 struct SessionBlockCard: View {
     var block: ExerciseBlock
     var index: Int
@@ -21,6 +23,10 @@ struct SessionBlockCard: View {
     @State private var showCue: String?
     @State private var editing: SetLog?
     @State private var adjust = 0
+    /// Today's load of each exercise: worked out once, sets done today do not change it.
+    @State private var starts: [String: Start] = [:]
+    /// Exercises whose load came down after the last set, with the reason to show.
+    @State private var lowered: [String: String] = [:]
     @ObservedObject private var profile = ProfileStore.shared
 
     private var exercises: [(original: Exercise, today: Exercise)] {
@@ -32,15 +38,32 @@ struct SessionBlockCard: View {
     }
     private func today(_ name: String) -> [SetLog] { logs(name).filter { $0.day == DayId.today } }
 
-    /// Today's target from the sessions done so far.
+    /// Today's target from the sessions done so far. Only the days with this exercise are read.
     private func target(_ e: Exercise) -> AutoProgress.Target {
-        AutoProgress.target(e, history: AutoProgress.sessions(logs(e.name).map { (day: $0.day, kg: $0.kg, reps: $0.reps) }))
+        let days = Set(allLogs.filter { $0.exercise == e.name }.map(\.day))
+        let all = allLogs.filter { days.contains($0.day) }.sorted { $0.createdAt < $1.createdAt }
+            .map { (day: $0.day, exercise: $0.exercise, kg: $0.kg, reps: $0.reps) }
+        return AutoProgress.target(e, history: WorkoutPlan.history(of: e.name, dayName: dayName, logs: all))
     }
 
-    /// The next set number of the block: the fewest sets done among its exercises, plus one.
-    private var nextSet: Int { (exercises.map { today($0.today.name).count }.min() ?? 0) + 1 }
+    private func done(_ i: Int) -> Int { today(exercises[i].today.name).count }
+    /// Every set planned for today is done.
+    private var finished: Bool { exercises.indices.allSatisfy { done($0) >= exercises[$0].today.sets } }
+    /// Exercises the button records: among those with sets left, the ones with the fewest done.
+    private var round: [Int] {
+        let open = exercises.indices.filter { done($0) < exercises[$0].today.sets }
+        let pool = open.isEmpty ? Array(exercises.indices) : Array(open)
+        let low = pool.map(done).min() ?? 0
+        return pool.filter { done($0) == low }
+    }
+    private var nextSet: Int { (round.first.map(done) ?? 0) + 1 }
     private var totalSets: Int { exercises.map(\.today.sets).max() ?? 3 }
-    private var ready: Bool { exercises.indices.allSatisfy { i in i < reps.count && Int(reps[i]) != nil } }
+    private var ready: Bool { round.allSatisfy { i in i < reps.count && (Int(reps[i]) ?? 0) > 0 } }
+    private var buttonTitle: String {
+        let names = round.map { "\(block.label)\($0 + 1)" }.joined(separator: " + ")
+        let title = finished ? "Serie extra" : "Serie \(nextSet) fatta"
+        return block.exercises.count > 1 ? "\(title): \(names)" : title
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -70,9 +93,7 @@ struct SessionBlockCard: View {
             }
             if nextSet <= totalSets + 1 {
                 Button { logSet() } label: {
-                    Label(block.exercises.count > 1 ? "Serie \(nextSet) fatta: \(block.label)1 + \(block.label)2" : "Serie \(nextSet) fatta",
-                          systemImage: "checkmark")
-                        .frame(maxWidth: .infinity)
+                    Label(buttonTitle, systemImage: finished ? "plus" : "checkmark").frame(maxWidth: .infinity)
                 }
                 .glassProminentButton()
                 .disabled(!ready)
@@ -99,7 +120,6 @@ struct SessionBlockCard: View {
 
     @ViewBuilder private func row(_ i: Int, _ original: Exercise, _ e: Exercise) -> some View {
         let done = today(e.name)
-        let t = target(e)
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Button { swapping = e } label: {
@@ -112,8 +132,7 @@ struct SessionBlockCard: View {
                     .buttonStyle(.plain).foregroundStyle(.secondary)
                     .accessibilityLabel("Come si fa")
             }
-            let s = suggestion(e)
-            Text("\(e.sets) × \(e.reps) · \(s.kg.it(1)) kg" + (s.estimated ? " (stima, correggi dopo la 1ª)" : ""))
+            Text(goal(e))
                 .font(.subheadline.monospacedDigit()).foregroundStyle(Theme.accent)
             if let drop = e.dropset {
                 Label("Dropset: " + drop, systemImage: "arrow.down.right").font(.caption).foregroundStyle(.orange)
@@ -137,6 +156,10 @@ struct SessionBlockCard: View {
                     }
                 }
             }
+            if let why = lowered[e.name] {
+                Label(why, systemImage: "arrow.down.circle").font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if i < kg.count {
                 HStack(spacing: 8) {
                     TextField("kg", text: $kg[i]).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
@@ -147,13 +170,24 @@ struct SessionBlockCard: View {
     }
 
     /// Today's load: the automatic progression when there is history, else an estimate of what the user can lift.
-    private func suggestion(_ e: Exercise) -> (kg: Double, reps: Int, estimated: Bool) {
+    private struct Start {
+        var kg: Double
+        var reps: Int
+        var estimated: Bool
+    }
+
+    private func goal(_ e: Exercise) -> String {
+        guard let s = starts[e.name] else { return "\(e.sets) × \(e.reps)" }
+        return "\(e.sets) × \(e.reps) · \(s.kg.it(1)) kg" + (s.estimated ? " (stima, correggi dopo la 1ª)" : "")
+    }
+
+    private func suggestion(_ e: Exercise) -> Start {
         let t = target(e)
         let reps = t.kind == .first ? (e.minReps + e.maxReps) / 2 : t.reps
-        if t.kind != .first, t.kg > 0 { return (t.kg, reps, false) }
+        if t.kind != .first, t.kg > 0 { return Start(kg: t.kg, reps: reps, estimated: false) }
         let s = Strength.suggest(e, reps: reps, logs: logs(e.name).map { (kg: $0.kg, reps: $0.reps) },
                                  bodyKg: profile.profile.weightKg, female: profile.profile.sex == .donna)
-        return (s.kg, reps, s.estimated)
+        return Start(kg: s.kg, reps: reps, estimated: s.estimated)
     }
 
     private func change(_ delta: Int) {
@@ -164,15 +198,37 @@ struct SessionBlockCard: View {
 
     private func prefill() {
         guard kg.count != exercises.count else { return }
-        kg = exercises.map { suggestion($0.today).kg.it(1) }
-        reps = exercises.map { "\(suggestion($0.today).reps)" }
+        var loads: [String] = [], goals: [String] = []
+        for pair in exercises {
+            let start = suggestion(pair.today)
+            starts[pair.today.name] = start
+            if let last = today(pair.today.name).last {
+                // back to a session already started: go on from the last set, not from the first one
+                let next = AutoProgress.nextLoad(pair.today, kg: last.kg, reps: last.reps)
+                loads.append(next.it(1))
+                goals.append("\(next < last.kg ? pair.today.minReps : start.reps)")
+            } else {
+                loads.append(start.kg.it(1))
+                goals.append("\(start.reps)")
+            }
+        }
+        kg = loads
+        reps = goals
     }
 
     private func logSet() {
-        for (i, pair) in exercises.enumerated() {
-            guard i < reps.count, let r = Int(reps[i]) else { continue }
-            let name = pair.today.name
-            context.insert(SetLog(day: DayId.today, exercise: name, index: today(name).count + 1, reps: r, kg: kg[i].italianDouble ?? 0, rir: 2))
+        for i in round {
+            guard i < reps.count, let r = Int(reps[i]), r > 0 else { continue }
+            let e = exercises[i].today, used = kg[i].italianDouble ?? 0, before = done(i)
+            context.insert(SetLog(day: DayId.today, exercise: e.name, index: before + 1, reps: r, kg: used, rir: 2))
+            let next = AutoProgress.nextLoad(e, kg: used, reps: r)
+            if next < used {
+                kg[i] = next.it(1)
+                reps[i] = "\(e.minReps)"
+                lowered[e.name] = before + 1 < e.sets ? "Sotto le \(e.minReps) ripetizioni: la prossima con \(next.it(1)) kg" : nil
+            } else {
+                lowered[e.name] = nil
+            }
         }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         Hero.award(.workout)

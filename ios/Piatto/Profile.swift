@@ -108,6 +108,12 @@ struct Profile: Codable, Equatable {
         get { weeklyLossKg ?? 0.5 }
         set { weeklyLossKg = newValue }
     }
+    /// Daily steps agreed in a cycle review (nil = none).
+    var stepGoal: Double? = nil
+    /// Last day at maintenance calories, during a break from the cut or while closing it.
+    var pauseUntil: String? = nil
+    /// After that break the coach proposes a lean bulk.
+    var pauseThenBulk: Bool? = nil
     /// Training weekdays (1 = Sunday … 7 = Saturday, as in Calendar), for reminders and carb cycling.
     var trainingWeekdays: [Int]? = nil
     var trainingWeekdaySet: Set<Int> {
@@ -192,6 +198,8 @@ enum Nutrition {
     /// Average daily calories for the goal. Losing weight: maintenance minus the deficit for the chosen speed
     /// (7,700 kcal ≈ 1 kg of body fat), never below `floor`.
     static func dailyTarget(_ p: Profile) -> Double {
+        // a maintenance break agreed with the coach wins until its last day
+        if let until = p.pauseUntil, until >= DayId.today { return maintenance(p).rounded() }
         if let manual = p.manualKcal { return manual }
         let m = maintenance(p)
         if p.goal == .dimagrire { return max(m - p.lossPerWeek * 7700 / 7, floor(p)) }

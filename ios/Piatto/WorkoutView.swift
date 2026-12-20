@@ -36,7 +36,7 @@ struct WorkoutTab: View {
                     if timer.isRunning { RestTimerBanner(timer: timer) }
                     VStack(alignment: .leading, spacing: 6) {
                         Text(WorkoutPlan.name).font(.title2.bold())
-                        Text("Questa settimana: jump set A da \(SetWave.sets()) serie · gli altri 3 da 12–15 con dropset")
+                        Text("Questa settimana: jump set A da \(SetWave.sets()) serie · gli altri 2 o 3 da 12–15 con dropset")
                             .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -331,7 +331,7 @@ struct WorkoutDayView: View {
         .sheet(isPresented: $editingPlan) { PlanBuilderView() }
         .sheet(isPresented: $finished) {
             FinishedView(sets: progress.done, kg: progress.kg)
-                .presentationDetents([.medium])
+                .presentationDetents([.large])
         }
         // the last set of the day: congratulations without having to tap "Termina"
         .onChange(of: progress.done) { _, done in
@@ -353,17 +353,26 @@ struct FinishedView: View {
     private var message: String { "Bravo, ce l'hai fatta! Hai finito l'allenamento." }
 
     var body: some View {
-        VStack(spacing: 16) {
-            Text("🏆").font(.system(size: 64))
-            Text("Bravo, ce l'hai fatta!").font(.largeTitle.bold()).multilineTextAlignment(.center)
-            Text("Hai finito l'allenamento.").font(.title3)
-            Text("\(sets) serie · \(kg.it()) kg sollevati in totale").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-            if !Supplements.creatineTakenToday {
-                Label("Ricordati la creatina: 5 g adesso.", systemImage: "pills.fill").font(.subheadline).foregroundStyle(.orange)
+        ScrollView {
+            VStack(spacing: 16) {
+                Text("🏆").font(.system(size: 64))
+                Text("Bravo, ce l'hai fatta!").font(.largeTitle.bold()).multilineTextAlignment(.center)
+                Text("\(sets) serie · \(kg.it()) kg sollevati in totale").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                if !Supplements.creatineTakenToday {
+                    Label("Ricordati la creatina: 5 g adesso.", systemImage: "pills.fill").font(.subheadline).foregroundStyle(.orange)
+                }
+                // two taps now are what the coach reads at the end of the cycle
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Come stai oggi?").font(.headline)
+                    CheckInView()
+                }
+                .padding(14)
+                .glassCard(18)
+                Button("Fine") { dismiss() }.glassProminentButton().padding(.top, 6)
+                    .accessibilityIdentifier("workout-finished-close")
             }
-            Button("Grazie!") { dismiss() }.glassProminentButton().padding(.top, 6)
+            .padding(24)
         }
-        .padding(24)
         .onAppear {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             CoachVoice.shared.speak(message)

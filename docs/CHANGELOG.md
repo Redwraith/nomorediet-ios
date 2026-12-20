@@ -1,5 +1,15 @@
 # Tempra — Novità
 
+## 5.6
+- Scheda rivista, come proposta: in Oggi tocca "Il coach ha una proposta", guardala e scegli. Quasi gli stessi esercizi, distribuiti meglio (entrano croci dal basso e alzate posteriori al cavo, esce la lat singola): circa 12 serie a settimana per petto, dorso, spalle, gambe e bicipiti, mai più di 7 per muscolo a seduta, spalle in due sedute, recuperi più lunghi, jump set che non usano lo stesso muscolo. Carichi e storico restano e puoi tornare alla scheda di prima.
+- Carico che si corregge durante l'allenamento: se una serie finisce sotto il range, il peso della prossima scende da solo di circa il 7%. Non sale mai a metà esercizio, solo dalla seduta dopo. Un calo nelle ultime serie non abbassa più il punto di partenza.
+- Revisione del ciclo ogni 3 settimane, senza AI e senza costi: guarda peso, diario, carichi e come stai e propone calorie, più o meno serie, un esercizio diverso o una pausa dal cut. Ogni proposta si accetta, si rifiuta o si annulla. Sostituisce il consiglio quotidiano dell'AI.
+- "Come stai?" a fine allenamento e nel Coach: energia, sonno e dolori in pochi tocchi.
+- Calorie della settimana in Oggi: quante ne restano fino a domenica e come rimediare a un giorno abbondante.
+- Jump set: se un esercizio è avanti (serie dette a voce) il pulsante salva solo quello rimasto indietro.
+- Pesi consigliati più prudenti per gli esercizi con un braccio, una gamba o un cavo per mano.
+- Nuove alternative: matter curl, push-down monobraccio con maniglia, leg press singola a piedi alti, leg extension reclinata.
+
 ## 5.5
 - Regole della scheda: il jump set A fa 3 serie la prima settimana, poi 4, poi 5, e riparte da 3; tutti gli altri jump set (B, C, D…) al massimo 3 serie da 12–15 ripetizioni, con un dropset all'ultima serie (togli il 25% e continua fino a cedimento).
 - Peso consigliato già scritto in ogni esercizio: dalla tua storia di quell'esercizio (massimale stimato) o, la prima volta, una stima dal tuo peso corporeo segnata come "stima".

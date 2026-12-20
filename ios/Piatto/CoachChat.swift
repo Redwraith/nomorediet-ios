@@ -218,7 +218,7 @@ enum CoachContext {
             "Utente: \(profile.sex.rawValue), \(profile.age) anni, \(profile.heightCm.it()) cm, \(profile.weightKg.it(1)) kg, obiettivo \(profile.goal.title.lowercased()) (\(profile.targetKg.it()) kg), dieta \(profile.diet.title.lowercased())\(profile.vegetarian ? ", vegetariano" : "").",
             "Oggi è giorno di \(kind == .training ? "allenamento" : "riposo"). Obiettivo: \(goals.kcal.it()) kcal, P \(goals.protein.it()) g, C \(goals.carbs.it()) g, G \(goals.fat.it()) g.",
             "Mangiato finora: \(totals.kcal.it()) kcal, P \(totals.protein.it()) g, C \(totals.carbs.it()) g, G \(totals.fat.it()) g.",
-            "Scheda: \(WorkoutPlan.name), \(Progression.title()).",
+            "Scheda: \(WorkoutPlan.name). Questa settimana il jump set A fa \(SetWave.sets()) serie (onda 3-4-5), gli altri 2 o 3 da 12-15 con dropset all'ultima.",
             "Integratori oggi: multivitaminico \(Supplements.isTaken(.multi) ? "preso" : "non ancora"), creatina \(Supplements.isTaken(.creatine) ? "presa" : "non ancora").",
         ]
         if !sets.isEmpty {
@@ -238,6 +238,11 @@ enum CoachContext {
         if let v = h.rhrToday { health.append("FC riposo \(v.it())") }
         if !h.workouts.isEmpty { health.append("allenamenti: " + h.workouts.map { "\($0.name) \($0.minutes.it()) min" }.joined(separator: ", ")) }
         if !health.isEmpty { lines.append("Apple Salute: " + health.joined(separator: ", ") + ".") }
+        if let review = ReviewStore.shared.forChat { lines.append(review) }
+        if let c = CheckIns.all.last {
+            let pains = c.pains.map(\.rawValue).joined(separator: ", ")
+            lines.append("Ultimo check-in (\(c.day)): energia \(c.energy)/5, sonno \(c.sleep)/5, dolori: \(pains.isEmpty ? "nessuno" : pains).")
+        }
         if profile.goal == .dimagrire {
             let plan = Nutrition.plan(profile)
             lines.append("Piano: da \(profile.weightKg.it(1)) a \(profile.targetKg.it(1)) kg, \(plan.daily.it()) kcal/giorno\(plan.date.map { ", traguardo \($0.formatted(.dateTime.day().month().year()))" } ?? "").")
@@ -258,6 +263,7 @@ enum CoachAI {
     lo dice (altrimenti -1). In quel caso commenta come è andata e dai un consiglio per la prossima volta. \
     In tutti gli altri casi (saluti, domande, dieta, messaggi senza numeri) "sets" è una lista VUOTA. \
     Non inventare mai esercizi o serie, e non ripetere serie dei messaggi precedenti.
+    Metodo: prima più ripetizioni poi più carico, 0-2 ripetizioni di riserva, recuperi lunghi, lavoro in allungamento, conta la media della settimana e non il singolo pasto. Calorie e numero di serie li decide la revisione di fine ciclo dell'app: spiegala, non proporre numeri diversi. Non citare studi o fonti che non sono nei dati.
     """
 
     /// The on-device conversation (LanguageModelSession), kept between messages.

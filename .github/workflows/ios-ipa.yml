@@ -102,7 +102,7 @@ jobs:
       UPDATES_TOKEN: ${{ secrets.UPDATES_TOKEN }}
     # Xcode 27 (iOS 27 SDK) for the on-device Foundation Models image input
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: ios
@@ -149,14 +149,25 @@ jobs:
         run: |
           DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
           echo "Simulator: $DEVICE"
-          xcodebuild test \
-            -project Piatto.xcodeproj \
-            -scheme Piatto \
-            -destination "id=$DEVICE" \
-            -derivedDataPath build-tests \
-            CODE_SIGNING_ALLOWED=NO \
-            | tail -n 60
-          exit ${PIPESTATUS[0]}
+          # the simulator boots while the tests compile: launching the app in one still booting hangs the runner
+          xcrun simctl boot "$DEVICE" || true
+          args=(-project Piatto.xcodeproj -scheme Piatto -destination "id=$DEVICE" -derivedDataPath build-tests -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO)
+          xcodebuild build-for-testing "${args[@]}" > build-tests.log 2>&1 || { grep -E "error:" build-tests.log | sort -u | head -n 40; tail -n 20 build-tests.log; exit 65; }
+          xcrun simctl bootstatus "$DEVICE" -b | tail -n 1
+          for attempt in 1 2; do
+            if xcodebuild test-without-building "${args[@]}" > tests.log 2>&1; then
+              grep -E "Executed [0-9]+ tests" tests.log | tail -n 1
+              exit 0
+            fi
+            echo "Attempt $attempt failed:"
+            grep -E "error: -\[|Test Case .* failed|encountered an error|\*\* TEST" tests.log | sort -u | head -n 60 || true
+            # only a runner that never started is worth a second try: a failed test is a failed build
+            if grep -qE "Test Case .* failed" tests.log || ! grep -q "hung before establishing connection" tests.log; then break; fi
+            xcrun simctl shutdown "$DEVICE" || true
+            xcrun simctl boot "$DEVICE" && xcrun simctl bootstatus "$DEVICE" -b | tail -n 1
+          done
+          tail -n 40 tests.log
+          exit 65
 
       - name: Package .ipa and Xcode project
         run: |

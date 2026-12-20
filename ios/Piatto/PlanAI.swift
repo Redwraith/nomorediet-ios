@@ -51,6 +51,10 @@ enum PlanAI {
     - Nomi degli esercizi in italiano, come in palestra. reps come intervallo ("8-10") o numero; rir come "1-2".
     - Ogni blocco ha 1 esercizio, o 2 se in jump set. label dei blocchi: A, B, C… in ordine.
     - changes: elenco breve di cosa hai cambiato. reply: una o due frasi.
+    - Jump set: mai due esercizi per lo stesso muscolo nello stesso blocco. Il blocco A segue l'onda 3-4-5 serie; gli
+      altri fanno 2 o 3 serie da 12-15. Non più di 7 serie dirette per muscolo a seduta, contando 5 serie per il blocco A.
+    - Tra alternative uguali preferisci quella che carica il muscolo in allungamento, ai cavi o alle macchine.
+    - Se quello che chiede l'utente va contro queste due regole, fallo lo stesso e dillo in reply.
     - Se la richiesta non riguarda la scheda o è impossibile, restituisci la scheda invariata e spiegalo in reply.
     """
 
@@ -102,7 +106,7 @@ enum PlanAI {
             let blocks: [ExerciseBlock] = (d["blocks"] as? [[String: Any]] ?? []).compactMap { b in
                 let exercises: [Exercise] = (b["exercises"] as? [[String: Any]] ?? []).compactMap { e in
                     guard let n = e["name"] as? String, !n.isEmpty else { return nil }
-                    var ex = known[n.lowercased()] ?? Exercise(name: n, pattern: "", sets: 3, reps: "8-12", rir: "1-2", cue: "", stretch: "")
+                    var ex = known[n.lowercased()] ?? Exercise(name: n, pattern: PlanParser.pattern(for: n), sets: 3, reps: "8-12", rir: "1-2", cue: "", stretch: "")
                     ex.sets = max(1, min(10, (e["sets"] as? NSNumber)?.intValue ?? ex.sets))
                     ex.reps = e["reps"] as? String ?? ex.reps
                     ex.rir = e["rir"] as? String ?? ex.rir
@@ -284,10 +288,17 @@ struct PlanProposalView: View {
     var apply: () -> Void
     var discard: () -> Void
 
+    /// What the change breaks of the method, leaving out what was already so.
+    private var warnings: [String] {
+        let before = Set(PlanCheck.issues(PlanStore.shared.customDays))
+        return PlanCheck.issues(proposal.days).filter { !before.contains($0) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if !proposal.reply.isEmpty { Text(proposal.reply).font(.subheadline) }
             ForEach(proposal.changes, id: \.self) { Text("• " + $0).font(.footnote) }
+            ForEach(warnings, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange) }
             HStack {
                 Button("Annulla", role: .cancel, action: discard).glassButton()
                 Spacer()

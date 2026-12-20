@@ -36,6 +36,19 @@ struct TodayView: View {
     private var kind: DayKind { DayKind.of(app.day, saved: dayInfos.first { $0.day == app.day }?.kind, profile: store.profile) }
     private var goals: Goals { Nutrition.goals(store.profile, kind: kind) }
     private var totals: Nutrients { dayEntries.reduce(.zero) { $0 + $1.nutrients } }
+    @State private var showReview = false
+
+    /// What is left of the week's calories, and how to even out a heavy day.
+    private var weekLine: String {
+        let monday = DayId.string(SetWave.mondayOf(.now))
+        var eaten: [String: Double] = [:]
+        for e in entries where e.day >= monday { eaten[e.day, default: 0] += e.nutrients.kcal }
+        let profile = store.profile
+        return WeekBudget.line(WeekBudget.status(today: DayId.today, eaten: eaten, floor: Nutrition.floor(profile)) { day in
+            let saved = dayInfos.first { $0.day == day }?.kind
+            return Nutrition.goals(profile, kind: DayKind.of(day, saved: saved, profile: profile)).kcal
+        })
+    }
 
     var body: some View {
         NavigationStack {
@@ -43,7 +56,12 @@ struct TodayView: View {
                 VStack(spacing: 18) {
                     daySwitcher
                     RingsCard(totals: totals, goals: goals, big: store.profile.simpleMode)
-                    if app.day == DayId.today { AdaptCard() }
+                    if app.day == DayId.today {
+                        Text(weekLine).font(.caption).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("week-budget")
+                        ReviewBanner(open: $showReview)
+                    }
                     SayMealCard()
                     otherWays
                     ForEach(MealSlot.allCases) { slot in mealSection(slot) }
@@ -54,6 +72,8 @@ struct TodayView: View {
             }
             .background(AppBackground())
             .navigationTitle(DayId.label(app.day))
+            .task { ReviewStore.shared.refresh(context: context) }
+            .sheet(isPresented: $showReview) { ReviewSheet() }
             .onChange(of: dayEntries.count) { _, _ in Sync.afterFoodChange(context: context, day: app.day) }
         }
     }
