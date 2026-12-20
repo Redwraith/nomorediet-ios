@@ -29,7 +29,7 @@ Si comincia da curl, alzate laterali ed estensioni (i più facili), poi lat mach
 Servono 20 serie per esercizio per dirlo affidabile: le 12 di prova più quelle corrette in allenamento.
 
 ## 4. Cosa imparano le correzioni
-Il motore guarda lo scarto fra contate e vere nelle ultime 5 serie corrette dello stesso esercizio. Una correzione da sola non cambia niente, tre concordi spostano il conteggio di 1 (massimo 2). Sul dataset, dopo tre correzioni le serie esatte passano dal 62% al 65%; una regola più veloce le peggiorava.
+Il motore guarda lo scarto fra contate e vere nelle ultime 5 serie corrette dello stesso esercizio. Una correzione da sola non cambia niente, tre concordi spostano il conteggio di 1 (massimo 2). Sul dataset, dopo tre correzioni le serie esatte passano dal 62% al 65% (dal 57% al 63% alla frequenza dell'anello); una regola più veloce le peggiorava.
 
 ## 5. Analizzare le registrazioni
 "Esporta le registrazioni" crea un CSV per prova (t, x, y, z) con accanto le etichette. Sul PC:

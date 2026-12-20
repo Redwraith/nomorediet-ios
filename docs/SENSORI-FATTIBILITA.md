@@ -5,9 +5,9 @@
 ## In breve
 
 - Contare è facile se si sa quando la serie inizia e finisce: **97,9%** delle serie entro ±1 (86,5% esatte).
-- Farlo da solo in un allenamento intero è più difficile: **84,4%** delle serie trovate e contate entro ±1. Circa 1 serie su 6 va corretta, e ogni ora compaiono 1,6 serie inventate.
+- Farlo da solo in un allenamento intero è più difficile: **85,1%** delle serie trovate e contate entro ±1. Circa 1 serie su 7 va corretta, e ogni ora compaiono 1,6 serie inventate.
 - Quando il motore dice "certezza alta" (22% delle serie trovate) non ha mai sbagliato di più di 1 (118 serie). Per questo solo quelle si confermano da sole; le altre restano con un "?".
-- L'anello di serie manda **4,17 campioni al secondo**, non 25. Basta per serie lente e controllate (**77,3%**), poco per quelle veloci.
+- L'anello di serie manda **4,17 campioni al secondo**, non 25. Basta per serie lente e controllate (**80,2%**), poco per quelle veloci.
 - In metà della scheda le mani stanno ferme (leg press, leg curl, leg extension, adductor, abductor: 11 caselle su 28). Lì nessun anello o orologio può contare: servono la fotocamera, il telefono sul pacco pesi o il pulsante.
 
 ## Come è stato misurato
@@ -17,19 +17,20 @@
 Limiti da sapere:
 - quasi tutte le serie del dataset sono da 10: un contatore finto che risponde sempre 10 sembrerebbe ottimo. Controprova: tagliando ogni serie in un punto a caso e sommando i due conteggi, il totale resta entro ±1 nel 96,4% dei casi, quindi il motore conta davvero;
 - ritmo intorno a 2 s a ripetizione, carichi leggeri, niente cedimento. A cedimento il movimento si deforma: aspettati risultati peggiori;
-- gli 11 allenamenti di prova sono stati riletti quattro volte mentre correggevo tre difetti (polso quasi fermo, pausa a metà serie, regola di apprendimento), sempre decidendo sugli altri 10. Il totale è rimasto fra 84,4% e 84,9%.
+- gli 11 allenamenti di prova sono stati riletti cinque volte mentre correggevo tre difetti (polso quasi fermo, pausa a metà serie, regola di apprendimento), sempre decidendo sugli altri 10. Il totale è rimasto fra 84,4% e 85,1%;
+- la pausa a metà serie nel dataset quasi non c'è: funziona in simulazione (2 s di pausa: entro ±1 in tutte le 240 prove), va confermata dal vivo.
 
 ## Quanti campioni al secondo servono
 
 | Campioni/s | Serie trovate e giuste entro ±1 | Con inizio e fine noti |
 |---|---|---|
-| 100 | 84,0% | 97,4% |
-| 25 | 84,4% | 97,9% |
-| 8 | 81,1% | 97,2% |
-| 5 | 79,5% | 96,7% |
-| **4,17 (anello di serie)** | **77,3%** | **96,2%** |
-| 2 | 59,9% | 82,3% |
-| 1 | 28,1% | 42,5% |
+| 100 | 84,7% | 97,4% |
+| 25 | 85,1% | 97,9% |
+| 8 | 82,5% | 97,2% |
+| 5 | 80,6% | 96,7% |
+| **4,17 (anello di serie)** | **80,2%** | **96,2%** |
+| 2 | 61,5% | 82,3% |
+| 1 | 29,9% | 42,5% |
 
 L'idea che servano 25 Hz non è confermata: sopra 8 non cambia quasi niente. Sotto 3 il conteggio non è utilizzabile.
 
@@ -42,14 +43,14 @@ Il valore di 4,17 viene dagli orari di una [registrazione pubblica di un R02 ver
 | Esercizio | Da solo a 25/s | Da solo a 4,17/s | Con inizio e fine noti (25/s) | Giudizio |
 |---|---|---|---|---|
 | Alzate laterali | 96% | 96% | 96% | supportato |
-| Lento avanti (manubri) | 92% | 87% | 98% | supportato |
-| Crunch (misurato sui sit-up) | 92% | 89% | 100% | supportato |
+| Lento avanti (manubri) | 95% | 90% | 98% | supportato |
+| Crunch (misurato sui sit-up) | 91% | 89% | 100% | supportato |
 | Curl bicipiti (alternati) | 88% | 88% | 100% | supportato |
 | Rematore (manubri) | 88% | 83% | 100% | supportato |
 | Estensioni tricipiti | 86% | 82% | 100% | supportato |
 | Squat | 86% | 80% | 100% | supportato, con errori |
 | Push-up | 67% | 52% | 86% | parziale: spesso serie perse, la mano è ferma a terra |
-| Affondi | 67% | 42% | 100% | parziale: solo con inizio e fine dati dal pulsante |
+| Affondi | 71% | 65% | 100% | parziale: solo con inizio e fine dati dal pulsante |
 | Panca piana, stacco, trazioni, lat machine, pulley, dip | – | – | – | da verificare: la mano si muove, ma il dataset non li ha |
 | Leg press | – | – | – | non dal polso: mani ferme |
 | Plank | – | – | – | non ha ripetizioni: solo durata |
@@ -63,7 +64,7 @@ Nella tua scheda: 17 caselle su 28 hanno la mano in movimento (Giorno 1 e 3 inte
 | | Pro | Contro | Giudizio |
 |---|---|---|---|
 | **Anello Colmi, firmware di serie** | economico, senza cloud, schermo bloccato | 4,17/s; batteria da 17 mAh; con bilanciere e manubri può ferire il dito e rompersi | utile come prova e per battito e sonno; al limite per contare |
-| **Anello con firmware modificato** | 50/s e oltre ([atc1441](https://github.com/atc1441/ATC_RF03_Ring)) | vale per un solo chip (BlueX RF03); con lo stesso nome "R02" si vendono anelli con chip diverso e il firmware sbagliato lo rende inutilizzabile | no, finché non si conosce la versione hardware esatta. Il guadagno atteso è di circa 7 punti |
+| **Anello con firmware modificato** | 50/s e oltre ([atc1441](https://github.com/atc1441/ATC_RF03_Ring)) | vale per un solo chip (BlueX RF03); con lo stesso nome "R02" si vendono anelli con chip diverso e il firmware sbagliato lo rende inutilizzabile | no, finché non si conosce la versione hardware esatta. Il guadagno atteso è di circa 5 punti |
 | **Apple Watch** | 50–100/s, niente sotto l'impugnatura, già al polso | serve un'app per l'orologio; non ho trovato conferma che si installi con un Apple ID gratuito e gli strumenti che usiamo | il candidato migliore, da sbloccare con una prova di installazione |
 | **iPhone in tasca o sul pacco pesi** | già pronto, vede anche gambe e macchine | iOS ferma il sensore a schermo bloccato; va spostato a mano | utile da subito per i dati e per le macchine |
 | **Fotocamera iPhone** | vede anche leg press e leg curl | inquadratura fissa, una persona sola, batteria | già nell'app: la propone dove le mani sono ferme. Precisione mai misurata |
