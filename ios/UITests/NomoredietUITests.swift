@@ -188,9 +188,12 @@ final class NomoredietUITests: XCTestCase {
 
     /// 5.7: Profilo → Anello e occhiali and every screen under it, plus the simulated wrist filling a test plan.
     func test6_Sensori() {
+        grantHealthIfAsked(timeout: 10)
         tab("tab-profilo", "Profilo")
+        grantHealthIfAsked(timeout: 3)
         XCTAssertTrue(scrollTap("Anello e occhiali"))
         RunLoop.current.run(until: Date().addingTimeInterval(2))
+        grantHealthIfAsked(timeout: 3)
         shot("40-sensori")
         app.swipeUp()
         shot("41-sensori-2")
