@@ -37,7 +37,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
         WKCompanionAppBundleIdentifier: app.piatto.ios
-        WKBackgroundModes: [workout-processing]
+        # physical-therapy: the extended session that keeps counting when HealthKit is missing from the signature
+        WKBackgroundModes: [workout-processing, physical-therapy]
         NSMotionUsageDescription: Tempra usa i sensori dell'orologio per contare le ripetizioni durante l'allenamento.
         NSHealthShareUsageDescription: Tempra legge il battito e le calorie durante l'allenamento per mostrarteli al polso.
         NSHealthUpdateUsageDescription: Tempra salva in Salute l'allenamento fatto con l'orologio, così conta per i tuoi anelli.

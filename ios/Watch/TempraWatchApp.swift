@@ -6,9 +6,11 @@ import WatchKit
 struct TempraWatchApp: App {
     @WKApplicationDelegateAdaptor(WatchDelegate.self) private var delegate
     @StateObject private var model = WatchModel.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup { RootView().environmentObject(model).environmentObject(model.workout).environmentObject(model.runner).tint(Steel.accent) }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { model.runner.resume() } }
     }
 }
 

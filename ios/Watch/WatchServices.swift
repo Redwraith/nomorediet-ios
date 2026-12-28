@@ -2,6 +2,7 @@ import CoreMotion
 import Foundation
 import HealthKit
 import WatchConnectivity
+import WatchKit
 
 /// The accelerometer of the wrist, the same signal the engine was measured on.
 final class WristMotion {
@@ -41,10 +42,15 @@ final class WorkoutRunner: NSObject, ObservableObject {
     private let store = HKHealthStore()
     private var session: HKWorkoutSession?
     private var builder: HKLiveWorkoutBuilder?
+    /// Plan B, without heart rate and rings: the app signed without HealthKit, or Health not allowed.
+    private var extended: WKExtendedRuntimeSession?
+    private var running = false
 
     func start() async {
-        guard session == nil, HKHealthStore.isHealthDataAvailable() else { return }
+        guard !running else { return }
+        running = true
         problem = nil
+        guard HKHealthStore.isHealthDataAvailable() else { return extend() }
         let heartType = HKQuantityType(.heartRate), energy = HKQuantityType(.activeEnergyBurned)
         do {
             try await store.requestAuthorization(toShare: [HKObjectType.workoutType(), energy], read: [heartType, energy])
@@ -61,11 +67,36 @@ final class WorkoutRunner: NSObject, ObservableObject {
             session.startActivity(with: .now)
             try await builder.beginCollection(at: .now)
         } catch {
-            problem = "Tieni acceso lo schermo: Salute non è consentita, quindi conto solo quando guardi l'orologio."
+            session?.end()
+            session = nil
+            builder = nil
+            if running { extend() }
         }
     }
 
+    /// Keeps app and sensors alive with the wrist down for up to an hour. It can only start with the app on screen.
+    private func extend() {
+        guard running, session == nil, extended?.state != .running, extended?.state != .scheduled else { return }
+        let new = WKExtendedRuntimeSession()
+        new.delegate = self
+        extended = new
+        new.start()
+    }
+
+    /// Back on screen: an expired session starts again.
+    func resume() { if running, session == nil { extend() } }
+
+    fileprivate func ended(_ old: WKExtendedRuntimeSession, failed: Bool) {
+        guard extended === old else { return }
+        extended = nil
+        if running, failed { problem = "Conto solo con lo schermo acceso." }
+    }
+
     func stop() async {
+        running = false
+        problem = nil
+        extended?.invalidate()
+        extended = nil
         guard let session, let builder else { return }
         self.session = nil
         self.builder = nil
@@ -93,6 +124,15 @@ extension WorkoutRunner: HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate 
         let beats = workoutBuilder.statistics(for: HKQuantityType(.heartRate))?.mostRecentQuantity()?.doubleValue(for: .count().unitDivided(by: .minute()))
         let kcal = workoutBuilder.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie())
         Task { @MainActor in self.update(heart: beats, kcal: kcal) }
+    }
+}
+
+extension WorkoutRunner: WKExtendedRuntimeSessionDelegate {
+    nonisolated func extendedRuntimeSessionDidStart(_ extendedRuntimeSession: WKExtendedRuntimeSession) {}
+    nonisolated func extendedRuntimeSessionWillExpire(_ extendedRuntimeSession: WKExtendedRuntimeSession) {}
+    nonisolated func extendedRuntimeSession(_ extendedRuntimeSession: WKExtendedRuntimeSession, didInvalidateWith reason: WKExtendedRuntimeSessionInvalidationReason, error: Error?) {
+        let failed = error != nil
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.ended(extendedRuntimeSession, failed: failed) } }
     }
 }
 
