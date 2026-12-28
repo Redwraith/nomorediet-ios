@@ -44,26 +44,27 @@ jobs:
             local name=$1; shift
             xcrun simctl terminate "$DEVICE" app.piatto.ios 2>/dev/null || true
             xcrun simctl launch "$DEVICE" app.piatto.ios -demo "$@" -AppleLanguages "(it)" -AppleLocale it_IT > /dev/null
-            sleep 5
-            xcrun simctl io "$DEVICE" screenshot "shots/$name.png" 2>/dev/null
-          }
-          # opens the longest page again and again: a hang at launch would leave it empty
-          pip3 install -q pillow --break-system-packages 2>/dev/null || pip3 install -q pillow
-          xcrun simctl ui "$DEVICE" appearance dark
-          for n in 1 2 3 4 5 6 7 8; do
-            xcrun simctl terminate "$DEVICE" app.piatto.ios 2>/dev/null || true
-            xcrun simctl launch "$DEVICE" app.piatto.ios -demo -tab allenamento -bottom -AppleLanguages "(it)" -AppleLocale it_IT > /dev/null
-            for s in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+            local s=0
+            sleep 3
+            while :; do
+              xcrun simctl io "$DEVICE" screenshot "shots/$name.png" 2>/dev/null
+              python3 drawn.py "shots/$name.png" && break
+              s=$((s+1))
+              # what the app is doing instead of drawing
+              [ $s = 4 ] && { echo "=== $name vuota dopo $((s+3)) s"; sample Nomorediet 1 -file stack.txt > /dev/null 2>&1; grep -n -A 110 'Call graph' stack.txt | cut -c1-230; }
+              [ $s -ge 20 ] && { echo "::error::$name vuota"; LOST=1; break; }
               sleep 1
-              xcrun simctl io "$DEVICE" screenshot prova.png 2>/dev/null
-              python3 -c "
-          from PIL import Image, ImageStat
-          import sys
-          sys.exit(0 if ImageStat.Stat(Image.open('prova.png').convert('L').crop((0,400,1200,2400))).stddev[0] > 12 else 1)" && break
             done
-            echo "apertura $n: disegnata dopo $s s"
-            [ "$s" = 15 ] && { echo "::error::schermata vuota"; exit 1; }
-          done
+            echo "$name: disegnata dopo circa $((s+3)) s"
+            sleep 1
+            [ $s -lt 20 ] && xcrun simctl io "$DEVICE" screenshot "shots/$name.png" 2>/dev/null
+          }
+          pip3 install -q pillow --break-system-packages 2>/dev/null || pip3 install -q pillow
+          cat > drawn.py <<'PY'
+          import sys
+          from PIL import Image, ImageStat
+          sys.exit(0 if ImageStat.Stat(Image.open(sys.argv[1]).convert("L").crop((0, 400, 1200, 2400))).stddev[0] > 12 else 1)
+          PY
           for look in dark light; do
             xcrun simctl ui "$DEVICE" appearance $look
             shot $look-1-oggi -tab oggi
@@ -84,7 +85,8 @@ jobs:
           xcrun simctl ui "$DEVICE" content_size accessibility-medium
           shot grande-1-oggi -tab oggi
           shot grande-3-seduta -tab allenamento -session
-          ls -la shots
+          ls shots | wc -l
+          [ -z "$LOST" ]
       - name: Publish to the "schermate" release
         if: always()
         env:
