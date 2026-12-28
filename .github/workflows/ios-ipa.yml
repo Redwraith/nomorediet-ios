@@ -18,26 +18,34 @@ permissions:
 jobs:
   # On-device dish recogniser: Google's AIY food classifier V1 (2,023 dishes, Apache-2.0), converted to Core ML once
   # and kept as an asset of the "food-model" release.
+  # Linux: a Mac runner can take a quarter of an hour to come, and nearly always there is nothing to convert.
+  food-model-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view food-model --json assets -q '.assets[].name' 2>/dev/null | grep -q FoodClassifier.mlpackage.zip; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
   food-model:
+    needs: food-model-check
+    if: needs.food-model-check.outputs.ready != 'true'
     runs-on: macos-15
     timeout-minutes: 20
     # optional: without it the app simply has no on-device recogniser
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-      - name: Check
-        id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view food-model --json assets -q '.assets[].name' 2>/dev/null | grep -q FoodClassifier.mlpackage.zip; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/setup-python@v5
-        if: steps.check.outputs.skip != 'true'
         with: { python-version: '3.11' }
       - name: Download and convert
-        if: steps.check.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
