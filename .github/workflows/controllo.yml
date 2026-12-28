@@ -21,8 +21,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Generate the Xcode project
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p Piatto/Data
+          # some tests read the real food database
+          gh release download food-db -p foods.sqlite.gz -D Piatto/Data --clobber && gunzip -f Piatto/Data/foods.sqlite.gz
           brew install xcodegen && xcodegen generate
           grep -rl "canImport(FoundationModels)" --include=*.swift . | xargs sed -i '' 's/canImport(FoundationModels)/false/'
       - name: Build and test
