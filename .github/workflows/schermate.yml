@@ -4,7 +4,7 @@ name: Schermate (simulatore)
 on:
   workflow_dispatch:
   push:
-    branches: [tempra-6]
+    branches: ["schermate/**", tempra-6]
 
 permissions:
   contents: write
@@ -47,6 +47,23 @@ jobs:
             sleep 5
             xcrun simctl io "$DEVICE" screenshot "shots/$name.png" 2>/dev/null
           }
+          # opens the longest page again and again: a hang at launch would leave it empty
+          pip3 install -q pillow --break-system-packages 2>/dev/null || pip3 install -q pillow
+          xcrun simctl ui "$DEVICE" appearance dark
+          for n in 1 2 3 4 5 6 7 8; do
+            xcrun simctl terminate "$DEVICE" app.piatto.ios 2>/dev/null || true
+            xcrun simctl launch "$DEVICE" app.piatto.ios -demo -tab allenamento -bottom -AppleLanguages "(it)" -AppleLocale it_IT > /dev/null
+            for s in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+              sleep 1
+              xcrun simctl io "$DEVICE" screenshot prova.png 2>/dev/null
+              python3 -c "
+          from PIL import Image, ImageStat
+          import sys
+          sys.exit(0 if ImageStat.Stat(Image.open('prova.png').convert('L').crop((0,400,1200,2400))).stddev[0] > 12 else 1)" && break
+            done
+            echo "apertura $n: disegnata dopo $s s"
+            [ "$s" = 15 ] && { echo "::error::schermata vuota"; exit 1; }
+          done
           for look in dark light; do
             xcrun simctl ui "$DEVICE" appearance $look
             shot $look-1-oggi -tab oggi

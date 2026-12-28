@@ -115,7 +115,7 @@ struct DayView: View {
                 HStack(spacing: 14) {
                     Image(systemName: slot.icon).font(.body).foregroundStyle(items.isEmpty ? Color.secondary : Theme.accent)
                         .frame(width: 32)
-                    Text(slot.title).font(.cardTitle)
+                    Text(slot.title).font(.cardTitle).lineLimit(1).minimumScaleFactor(0.7)
                     Spacer()
                     if kcal > 0 { Text("\(kcal.it()) kcal").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary) }
                     Image(systemName: "plus").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
