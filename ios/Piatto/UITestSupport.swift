@@ -22,6 +22,7 @@ enum UITestSupport {
     @MainActor static func openDemo(_ app: AppState, context: ModelContext) {
         guard demo else { return }
         seedDemo(context)
+        startSession(context)
         switch value("-tab") {
         case "progressi": app.tab = .progressi
         case "allenamento": app.tab = .allenamento
@@ -59,9 +60,15 @@ enum UITestSupport {
                 }
             }
         }
-        if arguments.contains("-session"), let first = WorkoutPlan.nomoredietDays.first?.blocks.first {
-            for e in first.exercises { context.insert(SetLog(day: DayId.today, exercise: e.name, index: 1, reps: 9, kg: 30, rir: 2)) }
-        }
+        try? context.save()
+    }
+
+    /// The first set of today's session, for the picture of a session under way.
+    @MainActor private static func startSession(_ context: ModelContext) {
+        let today = DayId.today
+        guard arguments.contains("-session"), let first = WorkoutPlan.nomoredietDays.first?.blocks.first,
+              ((try? context.fetchCount(FetchDescriptor<SetLog>(predicate: #Predicate { $0.day == today }))) ?? 0) == 0 else { return }
+        for e in first.exercises { context.insert(SetLog(day: today, exercise: e.name, index: 1, reps: 9, kg: 50, rir: 2)) }
         try? context.save()
     }
 
@@ -95,3 +102,16 @@ enum UITestSupport {
     }
 }
 #endif
+
+import SwiftUI
+
+extension View {
+    /// `-bottom`: the picture of the end of a long page.
+    @ViewBuilder func demoAnchor() -> some View {
+        #if DEBUG
+        if UITestSupport.arguments.contains("-bottom") { defaultScrollAnchor(.bottom) } else { self }
+        #else
+        self
+        #endif
+    }
+}

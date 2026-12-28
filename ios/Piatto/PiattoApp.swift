@@ -23,6 +23,7 @@ struct PiattoApp: App {
                 .environmentObject(app)
                 .environmentObject(store)
                 .tint(Theme.accent)
+                .environment(\.locale, Locale(identifier: "it_IT"))
                 .onOpenURL { DeepLink.handle($0) }
         }
         .modelContainer(AppData.container)

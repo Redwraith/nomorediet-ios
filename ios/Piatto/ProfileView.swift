@@ -37,7 +37,7 @@ struct ProfileTab: View {
                 .padding(.bottom, 32)
             }
             .background(AppBackground(heat: 0.5))
-            .navigationTitle(store.profile.name.isEmpty ? "Profilo" : store.profile.name)
+            .pageTitle(store.profile.name.isEmpty ? "Profilo" : store.profile.name)
             .navigationDestination(for: Page.self) { page in
                 Group {
                     switch page {

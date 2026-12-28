@@ -206,7 +206,7 @@ struct PlanChatCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Cambia la scheda con l'AI", systemImage: "sparkles").font(.headline)
+            Label("Cambia la scheda con l'AI", systemImage: "sparkles").font(.cardTitle)
             TextField("Es. togli lo stacco, metti leg press 4x10; la panca è occupata", text: $text, axis: .vertical)
                 .lineLimit(2...5)
                 .focused($focused)

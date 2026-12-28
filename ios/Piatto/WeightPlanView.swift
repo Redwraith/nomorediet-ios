@@ -119,14 +119,14 @@ struct HealthTodayCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("Oggi da Apple Salute", systemImage: "heart.text.square.fill").font(.headline).foregroundStyle(.pink)
+                Label("Oggi da Apple Salute", systemImage: "heart.text.square.fill").font(.cardTitle).foregroundStyle(.pink)
                 Spacer()
                 if let updated = health.updated { Text(updated.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(.secondary) }
                 Button { Sync.syncHealth(context: context) } label: { Image(systemName: "arrow.clockwise") }
                     .accessibilityLabel("Sincronizza Salute")
             }
             if health.updated == nil {
-                Text("Collega Apple Salute in Profilo → Apple Salute: con SideStore i dati arrivano dal comando rapido \"\(ShortcutHealth.shortcutName)\" (passi, calorie, peso, battito, HRV, sonno, VO₂ max, grasso).")
+                Text("Collegala in Profilo → Salute e Apple Watch: qui trovi passi, battito, sonno e calorie bruciate.")
                     .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 12) {

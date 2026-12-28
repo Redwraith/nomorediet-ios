@@ -113,6 +113,7 @@ struct AddFoodView: View {
                 default: searchSections
                 }
             }
+            .steelList()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Cerca: pasta, yogurt greco, ceci…")
             .onChange(of: query) { _, text in scheduleOnlineSearch(text) }
             .navigationBarTitleDisplayMode(.inline)
@@ -134,7 +135,6 @@ struct AddFoodView: View {
                     .accessibilityLabel("Pasto: \(slot.title). Tocca per cambiare")
                 }
                 ToolbarItem(placement: .cancellationAction) { Button(added.isEmpty ? "Annulla" : "Fine") { dismiss() } }
-                ToolbarItem(placement: .bottomBar) { toolsBar }
             }
             .sheet(item: $picked) { food in
                 AmountSheet(name: food.name, per100: food.per100, grams: suggestedGrams(food),
@@ -156,7 +156,6 @@ struct AddFoodView: View {
             .onChange(of: fromLibrary) { _, item in
                 guard let item else { return }
                 fromLibrary = nil
-                cameraPurpose = .photo
                 Task {
                     guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
                         message = "Non riesco ad aprire questa foto: provane un'altra."
@@ -178,12 +177,11 @@ struct AddFoodView: View {
     private func start() {
         switch mode {
         case .photo, .label:
-            cameraPurpose = mode
-            // no camera (simulator, or not allowed): the library does the same job
-            if UIImagePickerController.isSourceTypeAvailable(.camera) { showCamera = true } else { showLibrary = true }
+            openCamera(mode)
             mode = .search
         case .library:
             mode = .search
+            cameraPurpose = .photo
             // after the sheet has finished coming up, or iOS drops the picker
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showLibrary = true }
         default: break
@@ -195,6 +193,7 @@ struct AddFoodView: View {
     @ViewBuilder private var searchSections: some View {
         let local = FoodDatabase.search(query, extra: ownFoods)
         if query.isEmpty {
+            if photo == nil { Section { tools } }
             if !recent.isEmpty {
                 Section("Recenti") { ForEach(recent) { foodRow($0) } }
             }
@@ -225,9 +224,9 @@ struct AddFoodView: View {
         Button { picked = food } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(food.name).foregroundStyle(.primary)
+                    Text(food.name).foregroundStyle(Color.primary)
                     Text([food.brand, "\(food.per100.kcal.it()) kcal · P \(food.per100.protein.it(1)) g per 100 g"].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Color.secondary)
                 }
                 Spacer()
                 Image(systemName: "plus.circle.fill").foregroundStyle(Theme.accent)
@@ -256,26 +255,29 @@ struct AddFoodView: View {
         }
     }
 
-    private var toolsBar: some View {
-        HStack {
-            Button { mode = .barcode; message = nil } label: { Label("Codice", systemImage: "barcode.viewfinder") }
-            Spacer()
-            Button { scannedWords = []; mode = .text; message = nil } label: { Label("Leggi il nome", systemImage: "text.viewfinder") }
-                .accessibilityIdentifier("scan-text")
-            Spacer()
-            Button { cameraPurpose = .label; showCamera = true } label: { Label("Etichetta", systemImage: "doc.text.viewfinder") }
-            Spacer()
-            Button { cameraPurpose = .photo; showCamera = true } label: { Label("Scatta una foto", systemImage: "camera") }
-            Spacer()
-            Button { showLibrary = true } label: { Label("Scegli dalla libreria", systemImage: "photo.on.rectangle.angled") }
-                .accessibilityIdentifier("photo-library")
-            Spacer()
-            Button { mode = .describe; message = nil } label: { Label("Descrivi", systemImage: "text.bubble") }
-            Spacer()
-            Button { mode = .manual } label: { Label("A mano", systemImage: "square.and.pencil") }
+    /// The other ways in, each with its name.
+    private var tools: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                ActionTile(title: "Scatta", icon: "camera.fill") { openCamera(.photo) }
+                ActionTile(title: "Libreria", icon: "photo.on.rectangle.angled", id: "photo-library") { cameraPurpose = .photo; showLibrary = true }
+                ActionTile(title: "Codice", icon: "barcode.viewfinder") { mode = .barcode; message = nil }
+            }
+            HStack(spacing: 8) {
+                ActionTile(title: "Etichetta", icon: "doc.text.viewfinder") { openCamera(.label) }
+                ActionTile(title: "Leggi il nome", icon: "text.viewfinder", id: "scan-text") { scannedWords = []; mode = .text; message = nil }
+                ActionTile(title: "A mano", icon: "square.and.pencil") { mode = .manual }
+            }
         }
-        .labelStyle(.iconOnly)
-        .font(.title3)
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    private func openCamera(_ purpose: Mode) {
+        cameraPurpose = purpose
+        // no camera (simulator, or not allowed): the library does the same job
+        if UIImagePickerController.isSourceTypeAvailable(.camera) { showCamera = true } else { showLibrary = true }
     }
 
     // MARK: Product name from the pack
@@ -648,6 +650,7 @@ struct AmountSheet: View {
                     if n.fiber > 0 { LabeledContent("Fibre", value: "\(n.fiber.it(1)) g") }
                 }
             }
+            .steelList()
             .navigationTitle(name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

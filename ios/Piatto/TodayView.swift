@@ -69,18 +69,18 @@ struct DayView: View {
         let goals = dayGoals(day)
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: 14) {
                     WeekStrip(day: day, eaten: eaten) { dayGoals($0).kcal }
                     RingsCard(totals: totals, goals: goals, big: store.profile.simpleMode)
+                    if day == DayId.today { MealInboxBanner() }
+                    SayMealCard()
+                    meals(mine)
                     if day == DayId.today {
                         Text(weekLine(eaten)).font(.footnote).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
                             .accessibilityIdentifier("week-budget")
                         ReviewBanner(open: $showReview)
-                        MealInboxBanner()
                     }
-                    SayMealCard()
-                    meals(mine)
                     weightRow
                 }
                 .padding(.horizontal, 16)
@@ -88,7 +88,8 @@ struct DayView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(AppBackground(heat: totals.kcal / max(goals.kcal, 1)))
-            .navigationTitle(DayId.label(day))
+            .demoAnchor()
+            .pageTitle(DayId.label(day))
             .task { ReviewStore.shared.refresh(context: context) }
             .sheet(isPresented: $showReview) { ReviewSheet() }
             .onChange(of: mine.count) { _, _ in Sync.afterFoodChange(context: context, day: day) }
@@ -178,10 +179,11 @@ struct WeekStrip: View {
             }
             arrow("chevron.right", "Settimana successiva", to: min(DayId.shift(day, by: 7), DayId.today), enabled: DayId.shift(monday, by: 7) <= DayId.today)
         }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 
     private func arrow(_ icon: String, _ label: String, to target: String, enabled: Bool) -> some View {
-        Button { app.day = target } label: { Image(systemName: icon).font(.footnote.weight(.bold)).frame(width: 24, height: 58) }
+        Button { app.day = target } label: { Image(systemName: icon).font(.footnote.weight(.bold)).frame(width: 24, height: 54) }
             .buttonStyle(PressStyle()).foregroundStyle(.secondary).opacity(enabled ? 1 : 0.25).disabled(!enabled)
             .accessibilityLabel(label)
     }
@@ -199,7 +201,7 @@ struct WeekStrip: View {
                     }
                     .frame(width: 22, height: 4)
             }
-            .frame(maxWidth: .infinity, minHeight: 58)
+            .frame(maxWidth: .infinity, minHeight: 54)
             .background(selected ? Theme.card : .clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .opacity(future ? 0.35 : 1)
         }
@@ -260,25 +262,28 @@ struct RingsCard: View {
 
     var body: some View {
         let left = goals.kcal - totals.kcal
-        VStack(spacing: 4) {
+        let side: CGFloat = big ? 250 : 206
+        VStack(spacing: 0) {
             ZStack {
-                HeatGauge(progress: totals.kcal / max(goals.kcal, 1), width: big ? 26 : 22)
+                HeatGauge(progress: totals.kcal / max(goals.kcal, 1), width: big ? 24 : 19)
                 VStack(spacing: 2) {
-                    Text(left >= 0 ? "Puoi ancora mangiare" : "Hai superato di").font(.footnote).foregroundStyle(.secondary)
+                    Text(left >= 0 ? "Puoi ancora mangiare" : "Hai superato di").font(.caption).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                     Text(abs(left).it())
-                        .font(.display(big ? 60 : 52)).monospacedDigit()
+                        .font(.display(big ? 56 : 44)).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.6)
                         .contentTransition(.numericText(value: left))
                     Text("kcal").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 38)
+                .padding(.horizontal, 32)
                 VStack {
                     Spacer()
                     Text("\(totals.kcal.it()) di \(goals.kcal.it())").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
-                .padding(.bottom, 18)
+                .padding(.bottom, 12)
             }
-            .frame(width: 252, height: 252)
+            .frame(width: side, height: side)
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .accessibilityElement(children: .combine)
             HStack(alignment: .top, spacing: 18) {
                 MacroBar(name: "Proteine", value: totals.protein, goal: goals.protein, color: Theme.blue)
@@ -286,7 +291,7 @@ struct RingsCard: View {
                 MacroBar(name: "Grassi", value: totals.fat, goal: goals.fat, color: Theme.violet)
             }
         }
-        .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 18)
+        .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 16)
         .frame(maxWidth: .infinity)
         .glassCard(22, hero: true)
         .animation(.spring(response: 0.6, dampingFraction: 0.8), value: totals)

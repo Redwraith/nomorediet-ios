@@ -230,6 +230,11 @@ extension Double {
     }
 }
 
+extension Double {
+    /// A load as people say it: "53", "42,5".
+    var kg: String { it(abs(self - rounded()) < 0.05 ? 0 : 1) }
+}
+
 extension String {
     /// Reads "85,4" or "85.4".
     var italianDouble: Double? {

@@ -106,7 +106,7 @@ struct SessionBlockCard: View {
         }
         .onChange(of: auto.loads) { _, loads in
             for i in exercises.indices where i < kg.count {
-                if let v = loads[exercises[i].today.name], kg[i].italianDouble != v { kg[i] = v.it(1) }
+                if let v = loads[exercises[i].today.name], kg[i].italianDouble != v { kg[i] = v.kg }
             }
         }
         .sheet(item: $editing) { SetEditSheet(set: $0).presentationDetents([.medium]) }
@@ -217,14 +217,14 @@ struct SessionBlockCard: View {
                     Button { editing = set } label: {
                         // "?" = counted by a sensor and still to be checked
                         let doubt = sensors.detected(for: set)?.status == .provvisoria
-                        Text("\(set.kg.it(set.kg == set.kg.rounded() ? 0 : 1))×\(set.reps)" + (doubt ? "?" : ""))
+                        Text("\(set.kg.kg)×\(set.reps)" + (doubt ? "?" : ""))
                             .font(.caption.monospacedDigit().weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                             .foregroundStyle(doubt ? Color.primary : Color.white)
                             .frame(maxWidth: 74, minHeight: 28)
                             .background(doubt ? AnyShapeStyle(Color.orange.opacity(0.3)) : AnyShapeStyle(Theme.action), in: Capsule())
                     }
                     .buttonStyle(PressStyle())
-                    .accessibilityLabel("Serie \(set.index): \(set.reps) ripetizioni con \(set.kg.it(1)) kg. Tocca per correggere")
+                    .accessibilityLabel("Serie \(set.index): \(set.reps) ripetizioni con \(set.kg.kg) kg. Tocca per correggere")
                 }
                 ForEach(0..<max(0, e.sets - done.count), id: \.self) { _ in
                     Capsule().fill(Color.primary.opacity(0.1)).frame(maxWidth: 74).frame(height: 28)
@@ -265,10 +265,10 @@ struct SessionBlockCard: View {
             if let last = today(pair.today.name).last {
                 // back to a session already started: go on from the last set, not from the first one
                 let next = AutoProgress.nextLoad(pair.today, kg: last.kg, reps: last.reps)
-                loads.append(next.it(1))
+                loads.append(next.kg)
                 goals.append("\(next < last.kg ? pair.today.minReps : start.reps)")
             } else {
-                loads.append(start.kg.it(1))
+                loads.append(start.kg.kg)
                 goals.append("\(start.reps)")
             }
         }
@@ -283,9 +283,9 @@ struct SessionBlockCard: View {
             context.insert(SetLog(day: DayId.today, exercise: e.name, index: before + 1, reps: r, kg: used, rir: 2))
             let next = AutoProgress.nextLoad(e, kg: used, reps: r)
             if next < used {
-                kg[i] = next.it(1)
+                kg[i] = next.kg
                 reps[i] = "\(e.minReps)"
-                lowered[e.name] = before + 1 < e.sets ? "Sotto le \(e.minReps) ripetizioni: la prossima con \(next.it(1)) kg" : nil
+                lowered[e.name] = before + 1 < e.sets ? "Sotto le \(e.minReps) ripetizioni: la prossima con \(next.kg) kg" : nil
             } else {
                 lowered[e.name] = nil
             }

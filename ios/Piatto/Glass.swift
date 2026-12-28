@@ -85,6 +85,12 @@ extension View {
     /// A secondary action.
     func glassButton() -> some View { buttonStyle(SteelButtonStyle()) }
 
+    /// The page title on the same line as the buttons: the content starts higher.
+    func pageTitle(_ title: String) -> some View { navigationTitle(title).toolbarTitleDisplayMode(.inlineLarge) }
+
+    /// Lists and forms on the app's own backdrop.
+    func steelList() -> some View { scrollContentBackground(.hidden).background(AppBackground(heat: 0.4)) }
+
     /// While scrolling down the tab bar gets out of the way (iOS 26 and later).
     @ViewBuilder func tabBarShrinks() -> some View {
         if #available(iOS 26.0, *) { self.tabBarMinimizeBehavior(.onScrollDown) } else { self }
@@ -193,7 +199,7 @@ struct StepField: View {
 
     private func change(_ sign: Double) {
         let value = max(minimum, (text.italianDouble ?? 0) + sign * step)
-        withAnimation(.snappy(duration: 0.2)) { text = value.it(decimals) }
+        withAnimation(.snappy(duration: 0.2)) { text = decimals == 0 ? value.it() : value.kg }
         UISelectionFeedbackGenerator().selectionChanged()
     }
 
@@ -208,7 +214,7 @@ struct StepField: View {
                     .font(.display(21, .bold)).monospacedDigit()
                     .minimumScaleFactor(0.6)
                     .accessibilityIdentifier(id)
-                Text(unit).font(.caption2).foregroundStyle(.secondary)
+                Text(unit).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.6)
             }
             Button { change(1) } label: { Image(systemName: "plus").frame(width: 42, height: 56) }
                 .accessibilityLabel("Più \(unit)")
@@ -217,6 +223,30 @@ struct StepField: View {
         .foregroundStyle(.primary)
         .buttonStyle(PressStyle())
         .background(Theme.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+}
+
+/// Icon over its name, the size of a thumb: every "how do you want to do it?" of the app.
+struct ActionTile: View {
+    var title: String
+    var icon: String
+    var on = false
+    var id = ""
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 7) {
+                Image(systemName: icon).font(.title3).frame(height: 24)
+                Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity, minHeight: 68)
+            .foregroundStyle(on ? Color.white : Theme.accent)
+            .background(on ? AnyShapeStyle(Theme.action) : AnyShapeStyle(Theme.background), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityIdentifier(id)
     }
 }
 

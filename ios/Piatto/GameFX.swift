@@ -194,7 +194,7 @@ struct LevelStrip: View {
                     Text("\(xp) / \(Hero.nextLevelXP) XP").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         .contentTransition(.numericText(value: Double(xp)))
                 }
-                GameBar(value: Double(xp) / Double(max(Hero.nextLevelXP, 1)))
+                HeatBar(value: Double(xp) / Double(max(Hero.nextLevelXP, 1)), height: 8)
             }
         }
         .padding(12)

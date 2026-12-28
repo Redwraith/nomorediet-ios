@@ -64,7 +64,7 @@ struct CoachTab: View {
                     }
                     if let score = health.readiness { readinessCard(score) }
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Consigli di oggi").font(.headline)
+                        Text("Consigli di oggi").font(.cardTitle)
                         ForEach(tips.prefix(2), id: \.text) { tip in
                             Label { Text(tip.text) } icon: { Image(systemName: tip.icon).foregroundStyle(tip.color) }
                                 .font(.subheadline)
@@ -88,7 +88,7 @@ struct CoachTab: View {
                 .padding(.bottom, 32)
             }
             .background(AppBackground(heat: 0.65))
-            .navigationTitle("Coach")
+            .pageTitle("Coach")
             .refreshable { Sync.syncHealth(context: context) }
             .sheet(isPresented: $showReview) { ReviewSheet() }
             .sheet(isPresented: $showCheckIn) {
@@ -107,7 +107,7 @@ struct CoachTab: View {
         let color: Color = score >= 70 ? .green : score >= 45 ? .orange : .red
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Prontezza").font(.headline)
+                Text("Prontezza").font(.cardTitle)
                 Spacer()
                 Text("\(score)").font(.title.bold().monospacedDigit()).foregroundStyle(color)
             }
@@ -172,7 +172,7 @@ struct CoachTab: View {
 
     private var weeklyCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Riepilogo settimanale").font(.headline)
+            Text("Riepilogo settimanale").font(.cardTitle)
             Text(WeeklyRecap.text(entries: entries, weights: weights, sets: sets, profile: store.profile))
                 .font(.subheadline).foregroundStyle(.secondary).lineLimit(6)
             ShareLink(item: WeeklyRecap.text(entries: entries, weights: weights, sets: sets, profile: store.profile),
@@ -188,7 +188,7 @@ struct CoachTab: View {
 
     private var remindersCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle(isOn: $store.profile.reminders) { Text("Promemoria").font(.headline) }
+            Toggle(isOn: $store.profile.reminders) { Text("Promemoria").font(.cardTitle) }
                 .onChange(of: store.profile.reminders) { _, _ in applyReminders() }
             if store.profile.reminders {
                 ForEach(["colazione", "pranzo", "cena", "checkin"], id: \.self) { slot in

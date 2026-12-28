@@ -52,7 +52,8 @@ struct WorkoutTab: View {
                 .padding(.bottom, 32)
             }
             .background(AppBackground(heat: 0.35))
-            .navigationTitle("Allenamento")
+            .demoAnchor()
+            .pageTitle("Allenamento")
             .navigationDestination(for: WorkoutDay.self) { day in
                 WorkoutDayView(day: day).navigationTransition(.zoom(sourceID: origin, in: zoom))
             }
@@ -325,6 +326,7 @@ struct WorkoutDayView: View {
                 .padding(.bottom, 32)
                 .id(swaps)
             }
+            .demoAnchor()
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: now.done) { old, done in
                 guard done > old, let current = open, let i = day.blocks.firstIndex(where: { $0.label == current }), isDone(i, phase: phase) else { return }
@@ -355,6 +357,10 @@ struct WorkoutDayView: View {
         // with a ring or the iPhone chosen in Profilo, opening the session is enough to start counting
         .onAppear {
             if open == nil { open = firstOpen(phase) }
+            #if DEBUG
+            if UITestSupport.arguments.contains("-finished") { finished = true }
+            if UITestSupport.arguments.contains("-rest") { timer.start(seconds: 95, next: "Lat machine presa neutra") }
+            #endif
             if now.done < now.total { auto.begin(day, phase: phase, context: context, sources: AutoSets.chosenSources()) }
         }
         .onChange(of: swaps) { _, _ in auto.update(day, phase: phase) }
@@ -619,6 +625,7 @@ struct TimerSheet: View {
                     Text("Si aggiunge al recupero della scheda quando segni una serie. Il timer compare nella Dynamic Island, sulla schermata di blocco e sull'Apple Watch.")
                 }
             }
+            .steelList()
             .navigationTitle("Timer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Chiudi") { dismiss() } } }
@@ -692,6 +699,7 @@ struct SwapSheet: View {
                 }
                 CatalogSwapSection(pattern: original.pattern) { pick($0, always) }
             }
+            .steelList()
             .navigationTitle("Al posto di \(original.name)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Chiudi") { dismiss() }.accessibilityIdentifier("swap-close") } }
@@ -783,6 +791,7 @@ struct SetEditSheet: View {
                     }
                 }
             }
+            .steelList()
             .navigationTitle("Correggi serie \(set.index)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -846,6 +855,7 @@ struct SetHistoryView: View {
                     }
                 }
             }
+            .steelList()
             .navigationTitle("Storico serie")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fine") { dismiss() } } }

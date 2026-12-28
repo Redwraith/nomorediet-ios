@@ -56,9 +56,9 @@ struct ProgressTab: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    HealthTodayCard()
                     weightCard
                     forecastCard
+                    HealthTodayCard()
                     caloriesCard
                     StepsCard()
                     adaptiveCard
@@ -68,7 +68,8 @@ struct ProgressTab: View {
                 .padding(.bottom, 32)
             }
             .background(AppBackground(heat: 0.9))
-            .navigationTitle("Progressi")
+            .demoAnchor()
+            .pageTitle("Progressi")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -85,14 +86,14 @@ struct ProgressTab: View {
     private var weightCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Peso").font(.headline)
+                Text("Peso").font(.cardTitle)
                 Spacer()
                 Picker("Periodo", selection: $range) {
-                    Text("30 g").tag(30)
-                    Text("90 g").tag(90)
+                    Text("1 mese").tag(30)
+                    Text("3 mesi").tag(90)
                     Text("1 anno").tag(365)
                 }
-                .pickerStyle(.segmented).frame(width: 200)
+                .pickerStyle(.segmented).frame(width: 220)
             }
             if shownWeights.isEmpty {
                 Text("Registra il peso per vedere l'andamento.").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 120)
@@ -135,7 +136,7 @@ struct ProgressTab: View {
             let target = store.profile.targetKg
             let toGo = target - last.kg
             VStack(alignment: .leading, spacing: 8) {
-                Label("Previsione", systemImage: "chart.line.uptrend.xyaxis").font(.headline)
+                Label("Previsione", systemImage: "chart.line.uptrend.xyaxis").font(.cardTitle)
                 Text("Tendenza: \(perWeek >= 0 ? "+" : "")\(perWeek.it(2)) kg a settimana (ultime 4 settimane).")
                 if abs(toGo) < 0.3 {
                     Text("Sei all'obiettivo. 🎯")
@@ -160,7 +161,7 @@ struct ProgressTab: View {
 
     private var caloriesCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Calorie della settimana").font(.headline)
+            Text("Calorie della settimana").font(.cardTitle)
             Chart {
                 ForEach(week) { d in
                     BarMark(x: .value("Giorno", DayId.date(d.day), unit: .day), y: .value("kcal", d.kcal))
@@ -188,7 +189,7 @@ struct ProgressTab: View {
 
     private var adaptiveCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("Calorie adattive", systemImage: "gauge.with.dots.needle.67percent").font(.headline)
+            Label("Calorie adattive", systemImage: "gauge.with.dots.needle.67percent").font(.cardTitle)
             if let tdee = store.profile.adaptiveTDEE {
                 Text("Dal cibo registrato e dall'andamento del peso, il tuo mantenimento reale è circa **\(tdee.it()) kcal**. Gli obiettivi giornalieri usano questo valore e si correggono da soli: al massimo una volta a settimana e di 150 kcal per volta, così non ballano.")
             } else {
@@ -204,7 +205,7 @@ struct ProgressTab: View {
 
     private var exportCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Esporta").font(.headline)
+            Text("Esporta").font(.cardTitle)
             Text("Riepilogo giorno per giorno degli ultimi 30 giorni: calorie, macro, fibre e peso.").font(.subheadline).foregroundStyle(.secondary)
             // written only when asked: it used to be rewritten on disk at every redraw
             if let csv {
@@ -276,6 +277,7 @@ struct WeightSheet: View {
                 }
                 if let status { Text(status).font(.footnote).foregroundStyle(.secondary) }
             }
+            .steelList()
             .navigationTitle("Peso di \(DayId.label(app.day).lowercased())")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -408,16 +410,16 @@ struct StepsCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Passi").font(.headline)
+                Text("Passi").font(.cardTitle)
                 Spacer()
                 Picker("Periodo", selection: $range) {
-                    Text("7 g").tag(7)
-                    Text("30 g").tag(30)
+                    Text("Settimana").tag(7)
+                    Text("Mese").tag(30)
                 }
-                .pickerStyle(.segmented).frame(width: 120)
+                .pickerStyle(.segmented).frame(width: 180)
             }
             if health.dailySteps.isEmpty {
-                Text("Collega Apple Salute (Profilo → Apple Salute) per vedere i passi di ogni giorno.")
+                Text("Collega Apple Salute in Profilo → Salute e Apple Watch per vedere i passi di ogni giorno.")
                     .font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 100)
             } else {
                 Chart {

@@ -92,12 +92,12 @@ struct SayMealCard: View {
             .background(Theme.background, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             .animation(.snappy(duration: 0.22), value: ready)
             HStack(spacing: 8) {
-                tile("Scatta", "camera.fill", id: "other-photo") { app.sheet = .addFood(.now, .photo) }
-                tile("Libreria", "photo.on.rectangle.angled", id: "other-library") { app.sheet = .addFood(.now, .library) }
-                tile(listening ? "Ti ascolto" : "Parla", listening ? "waveform" : "mic.fill", id: "say-meal-mic", on: listening) {
+                ActionTile(title: "Scatta", icon: "camera.fill", id: "other-photo") { app.sheet = .addFood(.now, .photo) }
+                ActionTile(title: "Libreria", icon: "photo.on.rectangle.angled", id: "other-library") { app.sheet = .addFood(.now, .library) }
+                ActionTile(title: listening ? "Ti ascolto" : "Parla", icon: listening ? "waveform" : "mic.fill", on: listening, id: "say-meal-mic") {
                     if listening { stopListening() } else { startListening() }
                 }
-                tile("Codice", "barcode.viewfinder", id: "other-barcode") { app.sheet = .addFood(.now, .barcode) }
+                ActionTile(title: "Codice", icon: "barcode.viewfinder", id: "other-barcode") { app.sheet = .addFood(.now, .barcode) }
             }
             if listening { Text("Dimmi cosa hai mangiato, poi tocca di nuovo.").font(.footnote).foregroundStyle(.secondary) }
             if working { Text("Sto capendo cosa hai mangiato…").font(.footnote).foregroundStyle(.secondary) }
@@ -114,20 +114,6 @@ struct SayMealCard: View {
     }
 
     private var ready: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3 }
-
-    private func tile(_ title: String, _ icon: String, id: String, on: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 7) {
-                Image(systemName: icon).font(.title3).frame(height: 24)
-                Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity, minHeight: 70)
-            .foregroundStyle(on ? Color.white : Theme.accent)
-            .background(on ? AnyShapeStyle(Theme.action) : AnyShapeStyle(Theme.background), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityIdentifier(id)
-    }
 
     private func startListening() {
         listening = true

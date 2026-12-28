@@ -44,7 +44,7 @@ jobs:
             local name=$1; shift
             xcrun simctl terminate "$DEVICE" app.piatto.ios 2>/dev/null || true
             xcrun simctl launch "$DEVICE" app.piatto.ios -demo "$@" -AppleLanguages "(it)" -AppleLocale it_IT > /dev/null
-            sleep 7
+            sleep 5
             xcrun simctl io "$DEVICE" screenshot "shots/$name.png" 2>/dev/null
           }
           for look in dark light; do
@@ -52,6 +52,10 @@ jobs:
             shot $look-1-oggi -tab oggi
             shot $look-2-allenamento -tab allenamento
             shot $look-3-seduta -tab allenamento -session
+            shot $look-3b-recupero -tab allenamento -session -rest
+            shot $look-3c-fine -tab allenamento -session -finished
+            shot $look-1b-pasti -tab oggi -bottom
+            shot $look-2b-scheda -tab allenamento -bottom
             shot $look-4-coach -tab coach
             shot $look-5-profilo -tab profilo
             shot $look-6-progressi -tab progressi

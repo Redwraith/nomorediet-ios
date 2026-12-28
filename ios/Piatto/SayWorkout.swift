@@ -16,7 +16,7 @@ struct SayWorkoutCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Cosa hai fatto?").font(.headline)
+            Text("Cosa hai fatto?").font(.cardTitle)
             TextField("Es. panca piana 60 kg 4 serie da 8, lat machine 45 kg 3x12", text: $text, axis: .vertical)
                 .lineLimit(2...6)
                 .focused($focused)
