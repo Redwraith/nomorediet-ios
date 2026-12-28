@@ -18,21 +18,20 @@ struct ProgressTab: View {
     @State private var range = 30
     @State private var csv: URL?
 
-    private var shownWeights: [WeightEntry] {
-        let from = DayId.shift(DayId.today, by: -range)
-        return weights.filter { $0.day >= from }
-    }
-
     struct TrendPoint { var day: Date; var kg: Double }
 
-    /// Trend weight for the shown period, computed over all weigh-ins so the line does not restart at the edge.
-    private var shownTrend: [TrendPoint] {
+    /// The weigh-ins of the shown period and their trend, computed once per redraw. The trend goes over all the
+    /// weigh-ins, so the line does not restart at the edge.
+    private var shown: (points: [TrendPoint], trend: [TrendPoint]) {
         let from = DayId.date(DayId.shift(DayId.today, by: -range))
-        return Nutrition.smoothed(weights.map { (DayId.date($0.day), $0.kg) }).filter { $0.0 >= from }.map { TrendPoint(day: $0.0, kg: $0.1) }
+        let all = weights.map { (DayId.date($0.day), $0.kg) }
+        return (all.filter { $0.0 >= from }.map { TrendPoint(day: $0.0, kg: $0.1) },
+                Nutrition.smoothed(all).filter { $0.0 >= from }.map { TrendPoint(day: $0.0, kg: $0.1) })
     }
 
     private var trend: (slope: Double, intercept: Double, origin: Date)? {
-        let pts = weights.filter { $0.day >= DayId.shift(DayId.today, by: -28) }.map { (DayId.date($0.day), $0.kg) }
+        let from = DayId.shift(DayId.today, by: -28)
+        let pts = weights.filter { $0.day >= from }.map { (DayId.date($0.day), $0.kg) }
         return pts.count >= 3 ? Nutrition.trend(pts) : nil
     }
 
@@ -44,9 +43,13 @@ struct ProgressTab: View {
     }
 
     private var week: [DayKcal] {
-        (0..<7).reversed().map { back in
-            let day = DayId.shift(DayId.today, by: -back)
-            let kcal = entries.filter { $0.day == day }.reduce(0) { $0 + $1.nutrients.kcal }
+        let today = DayId.today
+        let first = DayId.shift(today, by: -6)
+        var eaten: [String: Double] = [:]
+        for e in entries where e.day >= first { eaten[e.day, default: 0] += e.nutrients.kcal }
+        return (0..<7).reversed().map { back in
+            let day = DayId.shift(today, by: -back)
+            let kcal = eaten[day] ?? 0
             let kind = DayKind.of(day, saved: dayInfos.first { $0.day == day }?.kind, profile: store.profile)
             return DayKcal(day: day, kcal: kcal, goal: Nutrition.goals(store.profile, kind: kind).kcal)
         }
@@ -55,7 +58,8 @@ struct ProgressTab: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
+                // lazy: the charts further down are built when they are about to be seen
+                LazyVStack(spacing: 18) {
                     weightCard
                     forecastCard
                     HealthTodayCard()
@@ -84,7 +88,8 @@ struct ProgressTab: View {
     }
 
     private var weightCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let (points, line) = shown
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Peso").font(.cardTitle)
                 Spacer()
@@ -95,15 +100,15 @@ struct ProgressTab: View {
                 }
                 .pickerStyle(.segmented).frame(width: 220)
             }
-            if shownWeights.isEmpty {
+            if points.isEmpty {
                 Text("Registra il peso per vedere l'andamento.").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 120)
             } else {
                 Chart {
-                    ForEach(shownWeights) { w in
-                        PointMark(x: .value("Giorno", DayId.date(w.day)), y: .value("kg", w.kg))
+                    ForEach(points, id: \.day) { w in
+                        PointMark(x: .value("Giorno", w.day), y: .value("kg", w.kg))
                             .foregroundStyle(Theme.accent.opacity(0.45)).symbolSize(18)
                     }
-                    ForEach(shownTrend, id: \.day) { t in
+                    ForEach(line, id: \.day) { t in
                         LineMark(x: .value("Giorno", t.day), y: .value("kg", t.kg), series: .value("Serie", "Tendenza"))
                             .interpolationMethod(.catmullRom)
                             .lineStyle(StrokeStyle(lineWidth: 3))
@@ -115,11 +120,11 @@ struct ProgressTab: View {
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
                 .frame(height: 200)
-                if let last = shownWeights.last, let first = shownWeights.first, shownWeights.count > 1 {
+                if let last = points.last, let first = points.first, points.count > 1 {
                     let diff = last.kg - first.kg
                     Text("\(diff >= 0 ? "+" : "")\(diff.it(1)) kg nel periodo · ultimo \(last.kg.it(1)) kg")
                         .font(.subheadline).foregroundStyle(.secondary)
-                    if let trendNow = shownTrend.last?.kg {
+                    if let trendNow = line.last?.kg {
                         Text("Peso di tendenza: \(trendNow.it(1)) kg. La linea è la media che ignora gli sbalzi di acqua e cibo da un giorno all'altro: guarda quella, non la singola pesata.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
@@ -160,7 +165,8 @@ struct ProgressTab: View {
     }
 
     private var caloriesCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let week = self.week
+        return VStack(alignment: .leading, spacing: 12) {
             Text("Calorie della settimana").font(.cardTitle)
             Chart {
                 ForEach(week) { d in

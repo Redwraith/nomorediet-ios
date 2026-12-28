@@ -30,9 +30,9 @@ struct CoachTab: View {
     @State private var showReview = false
     @State private var showCheckIn = false
 
-    private var todayEntries: [FoodEntry] { entries.filter { $0.day == DayId.today } }
+    private var todayEntries: [FoodEntry] { let today = DayId.today; return entries.filter { $0.day == today } }
     private var totals: Nutrients { todayEntries.reduce(.zero) { $0 + $1.nutrients } }
-    private var kind: DayKind { DayKind.of(DayId.today, saved: dayInfos.first { $0.day == DayId.today }?.kind, profile: store.profile) }
+    private var kind: DayKind { let today = DayId.today; return DayKind.of(today, saved: dayInfos.first { $0.day == today }?.kind, profile: store.profile) }
     private var goals: Goals { Nutrition.goals(store.profile, kind: kind) }
 
     var body: some View {

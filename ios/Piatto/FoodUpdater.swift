@@ -35,7 +35,8 @@ enum FoodUpdater {
         let request = BGProcessingTaskRequest(identifier: taskID)
         request.requiresNetworkConnectivity = true
         request.earliestBeginDate = (lastUpdate ?? .distantPast).addingTimeInterval(interval)
-        try? BGTaskScheduler.shared.submit(request)
+        // submit waits for an answer from the system: on the main thread, at launch, it kept the screen empty
+        DispatchQueue.global(qos: .utility).async { try? BGTaskScheduler.shared.submit(request) }
     }
 
     /// Foreground fallback: updates when the last run is older than 7 days and the last attempt did not fail

@@ -154,7 +154,8 @@ struct WorkoutTab: View {
 
     private func doneSets(_ day: WorkoutDay) -> Int {
         let names = Set(day.blocks.flatMap { $0.exercises.flatMap { [$0.name, ExerciseSwaps.resolved($0).name] } })
-        return logs.filter { $0.day == DayId.today && names.contains($0.exercise) }.count
+        let today = DayId.today
+        return logs.filter { $0.day == today && names.contains($0.exercise) }.count
     }
 }
 
