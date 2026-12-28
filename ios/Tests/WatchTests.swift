@@ -167,7 +167,7 @@ final class WatchWorkoutTests: XCTestCase {
 /// The iPhone side: what arrives from the wrist becomes sets of the diary, once.
 @MainActor
 final class WatchOnTheIPhoneTests: XCTestCase {
-    private let name = "Curl su panca inclinata"
+    private let curl = "Curl su panca inclinata"
     private var container: ModelContainer!
     private var auto: AutoSets!
 
@@ -184,7 +184,7 @@ final class WatchOnTheIPhoneTests: XCTestCase {
 
     private func set(_ reps: Int, kg: Double = 12, counted: Int? = nil, ago: Double = 60) -> WatchSet {
         let end = Date.now.addingTimeInterval(-ago)
-        return WatchSet(day: DayId.string(end), exercise: name, reps: reps, kg: kg, start: end.addingTimeInterval(-30), end: end, counted: counted,
+        return WatchSet(day: DayId.string(end), exercise: curl, reps: reps, kg: kg, start: end.addingTimeInterval(-30), end: end, counted: counted,
                         confidence: .media, orientation: [0, 1, 0], times: [1, 4, 7, 10])
     }
 
@@ -210,7 +210,7 @@ final class WatchOnTheIPhoneTests: XCTestCase {
         auto.add(watch: one, context: container.mainContext)
         XCTAssertEqual(logs.map(\.reps), [13])
         XCTAssertEqual(logs.first?.kg, 14)
-        XCTAssertEqual(auto.store.profile(name, source: .orologio).differences, [1])
+        XCTAssertEqual(auto.store.profile(curl, source: .orologio).differences, [1])
         one.deleted = true
         auto.add(watch: one, context: container.mainContext)
         XCTAssertTrue(logs.isEmpty)
@@ -223,12 +223,12 @@ final class WatchOnTheIPhoneTests: XCTestCase {
         let typed = set(10)
         auto.add(watch: typed, context: container.mainContext)
         XCTAssertEqual(auto.store.detected(on: typed.day).first?.status, .confermata)
-        XCTAssertTrue(auto.store.profile(name, source: .orologio).differences.isEmpty)
+        XCTAssertTrue(auto.store.profile(curl, source: .orologio).differences.isEmpty)
     }
 
     func testPressedOnBothIsOneSet() {
         let w = set(11, kg: 15, counted: 11, ago: 20)
-        let log = SetLog(day: w.day, exercise: name, index: 1, reps: 10, kg: 15, rir: 2)
+        let log = SetLog(day: w.day, exercise: curl, index: 1, reps: 10, kg: 15, rir: 2)
         log.createdAt = w.end.addingTimeInterval(5)
         container.mainContext.insert(log)
         auto.add(watch: w, context: container.mainContext)
