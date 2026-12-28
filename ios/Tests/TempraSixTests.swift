@@ -38,6 +38,61 @@ final class JumpSetsTests: XCTestCase {
     }
 }
 
+final class GlassesLinkTests: XCTestCase {
+    private func frame(_ command: UInt8, _ content: [UInt8]) -> Data { GlassesProtocol.packet(command, content) }
+
+    func testCommandsAreTheOnesTheRealGlassesAnswered() {
+        XCTAssertEqual([UInt8](GlassesProtocol.shoot), [188, 65, 5, 0, 60, 156, 2, 1, 6, 2, 2])
+        XCTAssertEqual([UInt8](GlassesProtocol.page(3)), [188, 253, 5, 0, 25, 116, 1, 3, 0, 3, 0])
+        XCTAssertEqual([UInt8](GlassesProtocol.battery), [188, 66, 1, 0, 126, 128, 1])
+    }
+
+    func testTheNoticeOfTheG6CarriesThePages() {
+        var reader = GlassesProtocol.Reader()
+        XCTAssertEqual(reader.add(frame(0x73, [2, 0, 0x18, 1, 0])).first?.readyPages, 24)
+        XCTAssertEqual(reader.add(frame(0x42, [0x63, 0])).first?.batteryPercent, 99)
+    }
+
+    func testAPictureInPiecesWithALostOne() throws {
+        let jpeg: [UInt8] = [0xFF, 0xD8] + (0..<2500).map { UInt8($0 % 200) } + [0xFF, 0xD9]
+        let pages = stride(from: 0, to: jpeg.count, by: 1013).map { Array(jpeg[$0..<min($0 + 1013, jpeg.count)]) }
+        func answer(_ n: Int) -> Data { frame(0xFD, [1, UInt8(pages.count), 0, UInt8(n), 0] + pages[n]) }
+        var reader = GlassesProtocol.Reader(), picture = GlassesProtocol.Picture(pages: 1)
+        func feed(_ data: Data, dropping lost: Int? = nil) {
+            for (i, start) in stride(from: 0, to: data.count, by: 180).enumerated() where i != lost {
+                for f in reader.add(data[start..<min(start + 180, data.count)]) { if let page = f.picturePage { _ = picture.add(page) } }
+            }
+        }
+        feed(answer(0))
+        XCTAssertEqual(picture.next, 1)
+        feed(answer(1), dropping: 2)
+        XCTAssertEqual(picture.next, 1, "a page with a hole is not a page")
+        XCTAssertNil(picture.jpeg)
+        reader.reset()
+        feed(answer(0))
+        XCTAssertEqual(picture.next, 1, "a page already received changes nothing")
+        feed(answer(1))
+        feed(answer(2))
+        XCTAssertTrue(picture.complete)
+        XCTAssertEqual(try XCTUnwrap(picture.jpeg), Data(jpeg))
+    }
+
+    func testTheRingIsNotAPairOfGlasses() {
+        XCTAssertTrue(GlassesProtocol.isGlasses("DPVR G6_0000"))
+        XCTAssertFalse(GlassesProtocol.isGlasses("R02_1A2B"))
+        XCTAssertFalse(GlassesProtocol.isGlasses(nil))
+    }
+
+    @MainActor func testTheBigCopyOfTheSameShotIsNotASecondMeal() async throws {
+        let inbox = MealInbox(store: SensorStore(inMemory: true), real: false, recognise: { try await MockGlasses.recognise($0) })
+        let at = Date.now
+        inbox.add([IncomingPhoto(key: "diretta", takenAt: at, data: MockGlasses.picture)], from: GlassesLink.source)
+        let copy = IncomingPhoto(key: "libreria", takenAt: at.addingTimeInterval(8), data: MockGlasses.picture)
+        let later = IncomingPhoto(key: "altra", takenAt: at.addingTimeInterval(600), data: MockGlasses.picture)
+        XCTAssertEqual(inbox.notDirect([copy, later]).map(\.key), ["altra"])
+    }
+}
+
 final class GlassesTests: XCTestCase {
     private let g6 = GlassesSignature(make: "DPVR", model: "G6", width: 3264, height: 2448, filename: "DPVR_20261228_1201.jpg")
 

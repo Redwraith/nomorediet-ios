@@ -171,6 +171,7 @@ struct GlassesView: View {
                     Text("Così, quando chiudi l'app degli occhiali dopo il trasferimento, il piatto finisce nel diario da solo.")
                 }
             }
+            GlassesLinkSection()
             Section {
                 DisclosureGroup("Usa un album invece del riconoscimento", isExpanded: $showAlbum) {
                     Picker("Album", selection: $album) {

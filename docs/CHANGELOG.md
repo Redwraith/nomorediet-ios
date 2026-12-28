@@ -1,5 +1,8 @@
 # Tempra — Novità
 
+## 6.1
+- Occhiali DPVR G6 collegati direttamente, senza passare dalla loro app (in prova): Profilo → Occhiali smart → "Collegamento diretto". Scatti da Tempra, con Siri o con il comando rapido "Scatta il piatto con gli occhiali": la foto arriva via Bluetooth in pochi secondi e il piatto va nel diario. È più piccola di quella dell'app DPVR (384 × 288).
+
 ## 6.0
 - Grafica nuova: i colori sono quelli che l'acciaio prende quando si tempra (paglia, bronzo, viola, blu). L'indicatore delle calorie, le barre e lo sfondo passano dall'uno all'altro mentre ti avvicini all'obiettivo. Icona nuova, in chiaro e in scuro.
 - Più veloce: ogni schermata legge solo i dati che mostra (prima caricava tutto lo storico a ogni tocco), i riquadri non usano più sfocature in tempo reale e il file CSV si crea solo se lo chiedi.

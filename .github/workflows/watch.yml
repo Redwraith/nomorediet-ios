@@ -5,8 +5,8 @@ name: Apple Watch
 on:
   workflow_dispatch:
   push:
-    branches: [tempra-watch, main]
-    paths: ["ios/Watch/**", "ios/WatchShared/**", "ios/project-watch.yml", "ios/Piatto/RepEngine.swift", ".github/workflows/watch.yml"]
+    branches: [tempra-watch, main, occhiali-diretti]
+    paths: ["ios/Watch/**", "ios/WatchShared/**", "ios/project-watch.yml", "ios/Piatto/RepEngine.swift", "ios/Piatto/GlassesLink.swift", ".github/workflows/watch.yml"]
 
 permissions:
   contents: write
@@ -70,7 +70,8 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ matrix.mac == 'xcode-27' && 'tempra-watch' || 'tempra-watch-26' }}
+          # a branch on trial keeps its own release: the version in use stays as it is
+          TAG: ${{ github.ref_name == 'occhiali-diretti' && 'tempra-occhiali' || (matrix.mac == 'xcode-27' && 'tempra-watch' || 'tempra-watch-26') }}
         run: |
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --title "Tempra per Apple Watch (in prova)" --notes "Non firmata: Impactor e SideStore non possono installare la parte per l'orologio."
           ls shots/*.png >/dev/null 2>&1 && gh release upload "$TAG" shots/*.png --clobber

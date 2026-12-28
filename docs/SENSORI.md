@@ -36,9 +36,8 @@ I modelli nuovi stanno in un archivio a parte, `sensori.store`, con schema versi
 ## Limiti di iOS
 - **Anello:** con `bluetooth-central` i dati arrivano a schermo bloccato. Se chiudi l'app con lo swipe, si ferma.
 - **iPhone come sensore:** solo a schermo acceso.
-- **Occhiali:** Wi-Fi Direct non esiste per le app; l'album si legge quando apri Tempra.
+- **Occhiali DPVR G6:** parlano il protocollo HeyCyan (verificato dal PC il 28/12/2026, non ancora dall'iPhone): `GlassesLink.swift` chiede lo scatto e riceve via Bluetooth una JPEG 384 × 288. Da vedere cosa mandano quando si preme il loro pulsante (gli avvisi sconosciuti finiscono nella diagnostica). Le foto grandi passano ancora dall'app DPVR e dalla libreria.
 
 ## Non ancora fatto
 - App per Apple Watch: prima va verificato che si installi con un Apple ID gratuito.
-- Collegamento diretto agli occhiali: prima va visto quale protocollo parla il G6 (i lettori per G5 sono in `tempra_sensori/occhiali.py`).
 - Riconoscere un esercizio di un altro blocco: se salti un blocco intero, la prima serie va spostata a mano; le successive seguono.

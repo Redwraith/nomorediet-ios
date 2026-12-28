@@ -176,6 +176,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         Supplements.reschedule()
         GymMonitor.shared.resume()
         WatchLink.shared.activate()
+        GlassesLink.shared.resume()
         return true
     }
 

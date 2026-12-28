@@ -161,10 +161,16 @@ final class MealInbox: ObservableObject {
             // photos carry the hour they were taken, not the one they were transferred: look back two days, never before the connection
             let from = max(Self.since, Date.now.addingTimeInterval(-48 * 3600))
             for source in sources {
-                if let new = try? await source.photos(after: from), !new.isEmpty { add(new, from: source.name) }
+                if let new = try? await source.photos(after: from), !new.isEmpty { add(notDirect(new), from: source.name) }
             }
         }
         await process()
+    }
+
+    /// The big copy of a shot that already came over Bluetooth, imported later by the glasses' app: not a second meal.
+    func notDirect(_ photos: [IncomingPhoto]) -> [IncomingPhoto] {
+        let direct = store.fetch(MealPhoto.self).filter { $0.source == GlassesLink.source }.map(\.takenAt)
+        return photos.filter { photo in !direct.contains { abs($0.timeIntervalSince(photo.takenAt)) < 60 } }
     }
 
     func add(_ photos: [IncomingPhoto], from source: String) {
