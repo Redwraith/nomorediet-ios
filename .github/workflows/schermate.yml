@@ -1,0 +1,73 @@
+name: Schermate (simulatore)
+
+# Every main screen, light and dark, with invented data (`-demo`): published to the "schermate" release.
+on:
+  workflow_dispatch:
+  push:
+    branches: [tempra-6]
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate the Xcode project
+        run: |
+          mkdir -p Piatto/Data
+          brew install xcodegen && xcodegen generate
+      - name: Build for the simulator
+        run: |
+          xcodebuild -project Piatto.xcodeproj -scheme Piatto -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-sim CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -n 60; exit 65; }
+      - name: Take the pictures
+        run: |
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          all=[x for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v]
+          want=['iPhone 18 Pro','iPhone 17 Pro','iPhone 16 Pro','iPhone 17','iPhone 16']
+          print(next((x['udid'] for w in want for x in all if x['name']==w), None) or next(x['udid'] for x in all if x['name'].startswith('iPhone') and 'Duo' not in x['name']))")
+          xcrun simctl list devices | grep "$DEVICE"
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b | tail -n 1
+          xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 || true
+          xcrun simctl install "$DEVICE" build-sim/Build/Products/Debug-iphonesimulator/Nomorediet.app
+          mkdir -p shots
+          shot() { # name, arguments…
+            local name=$1; shift
+            xcrun simctl terminate "$DEVICE" app.piatto.ios 2>/dev/null || true
+            xcrun simctl launch "$DEVICE" app.piatto.ios -demo "$@" -AppleLanguages "(it)" -AppleLocale it_IT > /dev/null
+            sleep 7
+            xcrun simctl io "$DEVICE" screenshot "shots/$name.png" 2>/dev/null
+          }
+          for look in dark light; do
+            xcrun simctl ui "$DEVICE" appearance $look
+            shot $look-1-oggi -tab oggi
+            shot $look-2-allenamento -tab allenamento
+            shot $look-3-seduta -tab allenamento -session
+            shot $look-4-coach -tab coach
+            shot $look-5-profilo -tab profilo
+            shot $look-6-progressi -tab progressi
+            shot $look-7-ai -tab profilo -page ai
+            shot $look-8-occhiali -tab profilo -page glasses
+            shot $look-9-cerca -tab oggi -food search
+          done
+          xcrun simctl ui "$DEVICE" appearance dark
+          xcrun simctl ui "$DEVICE" content_size accessibility-medium
+          shot grande-1-oggi -tab oggi
+          shot grande-3-seduta -tab allenamento -session
+          ls -la shots
+      - name: Publish to the "schermate" release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view schermate >/dev/null 2>&1 || gh release create schermate --prerelease --title "Schermate" --notes "Dati inventati."
+          ls shots/*.png >/dev/null 2>&1 && gh release upload schermate shots/*.png --clobber

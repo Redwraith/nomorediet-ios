@@ -34,21 +34,25 @@ enum SetLogger {
     }
 }
 
-/// One block of the session (a single exercise, or a jump set of two) in a compact card:
-/// one row per exercise with today's target, the sets done and the kg / reps fields, and ONE button
-/// "Serie N fatta" that records the set of every exercise of the block, then starts the rest.
-/// In a jump set, set N is done when both exercises have done their N-th set; when one of them is ahead (sets told
-/// by voice) or has fewer sets, the button records only the one that is behind.
+/// One jump set of the session: two exercises alternated, one row each with today's target, the sets done and big
+/// − / + for kg and reps, and ONE button "Serie N fatta" that records the set of both, then starts the rest.
+/// Set N is done when both exercises have done their N-th set; when one of them is ahead (sets told by voice) or has
+/// fewer sets, the button records only the one that is behind.
 /// A set under the rep range lowers the load written for the next one; it never goes up during the session.
+/// Closed, it is one line: only the jump set being done takes space.
 struct SessionBlockCard: View {
     var block: ExerciseBlock
     var index: Int
     var dayName: String
     var phase: Progression.Phase
+    /// Today's sets, oldest first.
+    var logs: [SetLog]
+    var history: SetHistory
+    var open: Bool
+    var toggle: () -> Void
     var swapped: () -> Void
     @Environment(\.modelContext) private var context
-    @Query private var allLogs: [SetLog]
-    @StateObject private var timer = RestTimer.shared
+    @ObservedObject private var timer = RestTimer.shared
     @AppStorage("rest.extra") private var restExtra = 0
     @State private var kg: [String] = []
     @State private var reps: [String] = []
@@ -66,11 +70,9 @@ struct SessionBlockCard: View {
     private var exercises: [(original: Exercise, today: Exercise)] {
         block.exercises.map { ($0, ExerciseSwaps.resolved(SessionRules.apply($0, block: index, phase: phase, adjust: adjust))) }
     }
+    private var isPair: Bool { block.exercises.count > 1 }
 
-    private func logs(_ name: String) -> [SetLog] {
-        allLogs.filter { $0.exercise == name }.sorted { $0.createdAt < $1.createdAt }
-    }
-    private func today(_ name: String) -> [SetLog] { logs(name).filter { $0.day == DayId.today } }
+    private func today(_ name: String) -> [SetLog] { logs.filter { $0.exercise == name } }
 
     private func done(_ i: Int) -> Int { today(exercises[i].today.name).count }
     /// Every set planned for today is done.
@@ -82,52 +84,16 @@ struct SessionBlockCard: View {
         let low = pool.map(done).min() ?? 0
         return pool.filter { done($0) == low }
     }
-    private var nextSet: Int { (round.first.map(done) ?? 0) + 1 }
     private var totalSets: Int { exercises.map(\.today.sets).max() ?? 3 }
-    private var ready: Bool { round.allSatisfy { i in i < reps.count && (Int(reps[i]) ?? 0) > 0 } }
-    private var buttonTitle: String {
-        let names = round.map { "\(block.label)\($0 + 1)" }.joined(separator: " + ")
-        let title = finished ? "Serie extra" : "Serie \(nextSet) fatta"
-        return block.exercises.count > 1 ? "\(title): \(names)" : title
-    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(block.exercises.count > 1 ? "Jump set \(block.label)" : "Esercizio \(block.label)").font(.title3.bold())
-                Spacer(minLength: 8)
-                // fewer / more sets for this block, kept for next time
-                HStack(spacing: 4) {
-                    Button { change(-1) } label: { Image(systemName: "minus.circle") }.disabled(totalSets <= 1)
-                        .accessibilityLabel("Togli una serie")
-                    Text("\(totalSets) serie").font(.subheadline.monospacedDigit())
-                    Button { change(1) } label: { Image(systemName: "plus.circle") }.disabled(totalSets >= 10)
-                        .accessibilityLabel("Aggiungi una serie")
-                }
-                .buttonStyle(.plain).foregroundStyle(Theme.accent)
-                Button {
-                    timer.start(seconds: block.restSeconds, next: exercises.first?.today.name ?? "")
-                } label: {
-                    Label("\(block.restSeconds) s", systemImage: "timer").font(.subheadline.weight(.semibold)).fixedSize()
-                }
-                .buttonStyle(.plain).foregroundStyle(Theme.accent)
-                .accessibilityIdentifier("rest-start-\(block.label)")
-            }
-            ForEach(Array(exercises.enumerated()), id: \.offset) { i, pair in
-                row(i, pair.original, pair.today)
-                if i < exercises.count - 1 { Divider() }
-            }
-            if nextSet <= totalSets + 1 {
-                Button { logSet() } label: {
-                    Label(buttonTitle, systemImage: finished ? "plus" : "checkmark").frame(maxWidth: .infinity)
-                }
-                .glassProminentButton()
-                .disabled(!ready)
-                .accessibilityIdentifier("set-done-\(block.label)")
-            }
+        let over = finished
+        VStack(alignment: .leading, spacing: 14) {
+            header(over)
+            if open { details(over).transition(.opacity) }
         }
-        .padding(14)
-        .glassCard(18)
+        .padding(16)
+        .glassCard(18, hero: open)
         .onAppear {
             adjust = SessionRules.adjustment(day: dayName, block: block.label)
             prefill()
@@ -155,62 +121,132 @@ struct SessionBlockCard: View {
         }
     }
 
-    @ViewBuilder private func row(_ i: Int, _ original: Exercise, _ e: Exercise) -> some View {
-        let done = today(e.name)
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Button { swapping = e } label: {
-                    Text("\(block.label)\(i + 1) · \(e.name)").font(.headline).multilineTextAlignment(.leading)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Tocca per cambiare esercizio")
-                Spacer(minLength: 6)
-                Button { showCue = showCue == e.name ? nil : e.name } label: { Image(systemName: "info.circle") }
-                    .buttonStyle(.plain).foregroundStyle(.secondary)
-                    .accessibilityLabel("Come si fa")
-            }
-            Text(goal(e))
-                .font(.subheadline.monospacedDigit()).foregroundStyle(Theme.accent)
-            if let drop = e.dropset {
-                Label("Dropset: " + drop, systemImage: "arrow.down.right").font(.caption).foregroundStyle(.orange)
-            }
-            if showCue == e.name {
-                Text(e.cue + (e.stretch.isEmpty ? "" : "\n" + e.stretch)).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if !done.isEmpty {
-                // the sets done today, tap one to correct it
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(done) { set in
-                            Button { editing = set } label: {
-                                // "?" = counted by a sensor and still to be checked
-                                let doubt = sensors.detected(for: set)?.status == .provvisoria
-                                Text("\(set.kg.it(1))×\(set.reps)" + (doubt ? " ?" : "")).font(.caption.monospacedDigit())
-                                    .padding(.horizontal, 8).padding(.vertical, 4)
-                                    .background((doubt ? Color.orange : Theme.accent).opacity(0.15), in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
+    private func header(_ finished: Bool) -> some View {
+        Button(action: toggle) {
+            HStack(spacing: 12) {
+                BlockBadge(label: block.label, size: 38, done: finished)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(isPair ? "Jump set \(block.label)" : "Esercizio \(block.label)").font(.cardTitle)
+                    if !open {
+                        ForEach(exercises, id: \.today.name) { Text($0.today.name).font(.footnote).foregroundStyle(.secondary) }
+                    } else {
+                        Text("\(totalSets) serie, \(block.restSeconds) s di recupero").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 6)
+                if !open, !finished {
+                    let count = exercises.indices.map(done).min() ?? 0
+                    if count > 0 { Text("\(count)/\(totalSets)").font(.subheadline.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.accent) }
+                }
+                Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(.tertiary)
+                    .rotationEffect(.degrees(open ? 180 : 0))
             }
-            if let why = lowered[e.name] {
-                Label(why, systemImage: "arrow.down.circle").font(.caption.weight(.semibold)).foregroundStyle(.orange)
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityIdentifier("block-\(block.label)")
+        .accessibilityValue(open ? "aperto" : finished ? "finito" : "chiuso")
+    }
+
+    @ViewBuilder private func details(_ finished: Bool) -> some View {
+        let turn = round, nextSet = (turn.first.map(done) ?? 0) + 1
+        let ready = turn.allSatisfy { i in i < reps.count && (Int(reps[i]) ?? 0) > 0 }
+        ForEach(Array(exercises.enumerated()), id: \.offset) { i, pair in
+            row(i, pair.original, pair.today)
+            if i < exercises.count - 1 {
+                HStack(spacing: 8) {
+                    Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1)
+                    Label("poi subito", systemImage: "arrow.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary).fixedSize()
+                    Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1)
+                }
+                .accessibilityHidden(true)
+            }
+        }
+        if nextSet <= totalSets + 1 {
+            Button { logSet() } label: {
+                VStack(spacing: 1) {
+                    Text(finished ? "Aggiungi una serie extra" : "Serie \(nextSet) fatta")
+                    // one of the two is ahead: say which one this records
+                    if isPair, turn.count == 1, let i = turn.first {
+                        Text("solo \(exercises[i].today.name)").font(.caption).opacity(0.85).lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .glassProminentButton()
+            .disabled(!ready)
+            .accessibilityIdentifier("set-done-\(block.label)")
+        }
+        // fewer / more sets for this block, kept for next time
+        HStack(spacing: 14) {
+            Text("Serie di questo jump set").font(.footnote).foregroundStyle(.secondary)
+            Spacer()
+            Button { change(-1) } label: { Image(systemName: "minus").frame(width: 34, height: 34).background(Theme.background, in: Circle()) }
+                .disabled(totalSets <= 1).accessibilityLabel("Togli una serie")
+            Text("\(totalSets)").font(.cardTitle).monospacedDigit()
+            Button { change(1) } label: { Image(systemName: "plus").frame(width: 34, height: 34).background(Theme.background, in: Circle()) }
+                .disabled(totalSets >= 10).accessibilityLabel("Aggiungi una serie")
+        }
+        .font(.footnote.weight(.bold))
+        .buttonStyle(PressStyle())
+    }
+
+    @ViewBuilder private func row(_ i: Int, _ original: Exercise, _ e: Exercise) -> some View {
+        let done = today(e.name)
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(e.name).font(.headline).multilineTextAlignment(.leading)
+                    Text("\(e.sets) serie da \(e.reps) ripetizioni").font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                Button { withAnimation(.snappy) { showCue = showCue == e.name ? nil : e.name } } label: { Image(systemName: "questionmark") }
+                    .glassButton().controlSize(.small)
+                    .accessibilityLabel("Come si fa")
+                Button { swapping = e } label: { Image(systemName: "arrow.left.arrow.right") }
+                    .glassButton().controlSize(.small)
+                    .accessibilityLabel("Cambia esercizio")
+            }
+            if showCue == e.name {
+                Text(e.cue + (e.stretch.isEmpty ? "" : "\n" + e.stretch)).font(.subheadline).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            // one mark per set: tap a done one to correct it
+            HStack(spacing: 6) {
+                ForEach(done) { set in
+                    Button { editing = set } label: {
+                        // "?" = counted by a sensor and still to be checked
+                        let doubt = sensors.detected(for: set)?.status == .provvisoria
+                        Text("\(set.kg.it(set.kg == set.kg.rounded() ? 0 : 1))×\(set.reps)" + (doubt ? "?" : ""))
+                            .font(.caption.monospacedDigit().weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                            .foregroundStyle(doubt ? Color.primary : Color.white)
+                            .frame(maxWidth: 74, minHeight: 28)
+                            .background(doubt ? AnyShapeStyle(Color.orange.opacity(0.3)) : AnyShapeStyle(Theme.action), in: Capsule())
+                    }
+                    .buttonStyle(PressStyle())
+                    .accessibilityLabel("Serie \(set.index): \(set.reps) ripetizioni con \(set.kg.it(1)) kg. Tocca per correggere")
+                }
+                ForEach(0..<max(0, e.sets - done.count), id: \.self) { _ in
+                    Capsule().fill(Color.primary.opacity(0.1)).frame(maxWidth: 74).frame(height: 28)
+                }
+                .accessibilityHidden(true)
+            }
+            if let why = lowered[e.name] {
+                Label(why, systemImage: "arrow.down.circle").font(.footnote.weight(.semibold)).foregroundStyle(Theme.bronze)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if e.dropset != nil, done.count == e.sets - 1 {
+                Label("Ultima serie: quando non ce la fai più, togli un quarto del peso e continua.", systemImage: "arrow.down.right")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.bronze).fixedSize(horizontal: false, vertical: true)
+            } else if done.isEmpty, starts[e.name]?.estimated == true {
+                Text("Il peso è una stima: correggilo dopo la prima serie.").font(.footnote).foregroundStyle(.secondary)
+            }
             if i < kg.count {
-                HStack(spacing: 8) {
-                    TextField("kg", text: $kg[i]).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
-                    TextField("ripetizioni", text: $reps[i]).keyboardType(.numberPad).textFieldStyle(.roundedBorder)
+                HStack(spacing: 10) {
+                    StepField(text: $kg[i], unit: "kg", step: AutoProgress.step(for: e.name, kg: kg[i].italianDouble ?? 0), decimals: 1, id: "kg-\(block.label)\(i + 1)")
+                    StepField(text: $reps[i], unit: "ripetizioni", step: 1, minimum: 1, id: "reps-\(block.label)\(i + 1)")
                 }
             }
         }
-    }
-
-    private func goal(_ e: Exercise) -> String {
-        guard let s = starts[e.name] else { return "\(e.sets) × \(e.reps)" }
-        return "\(e.sets) × \(e.reps) · \(s.kg.it(1)) kg" + (s.estimated ? " (stima, correggi dopo la 1ª)" : "")
     }
 
     private func change(_ delta: Int) {
@@ -222,8 +258,9 @@ struct SessionBlockCard: View {
     private func prefill() {
         guard kg.count != exercises.count else { return }
         var loads: [String] = [], goals: [String] = []
+        let all = history.all(context)
         for pair in exercises {
-            let start = LoadAdvisor.start(pair.today, dayName: dayName, logs: allLogs.sorted { $0.createdAt < $1.createdAt })
+            let start = LoadAdvisor.start(pair.today, dayName: dayName, logs: all)
             starts[pair.today.name] = start
             if let last = today(pair.today.name).last {
                 // back to a session already started: go on from the last set, not from the first one

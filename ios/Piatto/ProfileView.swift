@@ -5,225 +5,290 @@ struct ProfileTab: View {
     @EnvironmentObject private var store: ProfileStore
     @EnvironmentObject private var app: AppState
     @Environment(\.modelContext) private var context
-    @State private var manualText = ""
-    @State private var dbUpdated = FoodStore.shared.updatedCount
-    @State private var dbUpdating = false
-    @ObservedObject private var updates = UpdateChecker.shared
-    @State private var checking = false
-    @State private var apiKey = ""
-    @State private var hasKey = FoodAI.hasKey
-    @State private var keyStatus: String?
-    @State private var geminiKey = ""
-    @State private var geminiReady = GeminiAI.isReady
-    @State private var geminiStatus: String?
     @ObservedObject private var ai = AIGuard.shared
-    @Environment(\.scenePhase) private var scenePhase
-    /// Waiting to come back from Google / Anthropic with a key copied: it is picked up and checked by itself.
-    @State private var waitingForKey: AIGuard.Engine?
-    @State private var compatibleKey = ""
-    @State private var compatibleStatus: [String: String] = [:]
+    @ObservedObject private var updates = UpdateChecker.shared
+    @State private var path: [Page] = []
+
+    enum Page: String, Hashable { case me, diet, ai, glasses, health, sensors, gym, app }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                ProfileFields(profile: $store.profile)
-                Section {
-                    Picker("Tipo di dieta", selection: $store.profile.diet) {
-                        ForEach(Profile.Diet.allCases) { Text($0.title).tag($0) }
-                    }
-                    Text(store.profile.diet.summary).font(.footnote).foregroundStyle(.secondary)
-                    WeekdayPicker(selection: $store.profile.trainingWeekdaySet)
-                } header: { Text("Dieta e giorni di allenamento") } footer: {
-                    Text("I giorni scelti sono giorni di allenamento per calorie, carboidrati e promemoria della creatina. Se ti alleni in un altro giorno, l'app lo capisce quando registri una serie.")
+        NavigationStack(path: $path) {
+            ScrollView {
+                VStack(spacing: 16) {
+                    summary
+                    group([
+                        (.me, "I miei dati", "Età, altezza, peso e obiettivo", "person.fill", ""),
+                        (.diet, "Dieta e calorie", store.profile.diet.title, "fork.knife", ""),
+                    ])
+                    group([
+                        (.ai, "AI e crediti", FoodAI.hasKey ? "Spesa del mese \(ai.monthCost.it(2)) $" : "Da collegare", "sparkles", ""),
+                        (.glasses, "Occhiali smart", GlassesSignature.saved == nil ? "Collega i DPVR in un minuto" : "Collegati", "eyeglasses", ""),
+                        (.health, "Salute e Apple Watch", "Passi, battito, sonno e peso", "applewatch", ""),
+                        (.sensors, "Conta le ripetizioni", "Con l'anello o con l'iPhone", "waveform.path", "in prova"),
+                    ])
+                    group([
+                        (.gym, "Palestra", GymMonitor.shared.gym?.name ?? "Non impostata", "mappin.and.ellipse", ""),
+                        (.app, "App e aggiornamenti", "Versione \(UpdateChecker.currentVersion)", "gearshape.fill", updates.available == nil ? "" : "nuova"),
+                    ])
+                    Text("I dati restano su questo iPhone. I valori nutrizionali sono stime: non sostituiscono un medico o un nutrizionista.")
+                        .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 24)
                 }
-                Section {
-                    let train = Nutrition.goals(store.profile, kind: .training)
-                    let rest = Nutrition.goals(store.profile, kind: .rest)
-                    LabeledContent("Mantenimento", value: "\(Nutrition.maintenance(store.profile).it()) kcal")
-                    LabeledContent("Obiettivo medio", value: "\(Nutrition.dailyTarget(store.profile).it()) kcal")
-                    LabeledContent("Giorno di allenamento", value: "\(train.kcal.it()) kcal · C \(train.carbs.it()) g")
-                    LabeledContent("Giorno di riposo", value: "\(rest.kcal.it()) kcal · C \(rest.carbs.it()) g")
-                    LabeledContent("Proteine e grassi", value: "P \(train.protein.it()) g · G \(train.fat.it()) g")
-                    HStack {
-                        TextField("Calorie fisse (facoltativo)", text: $manualText).keyboardType(.numberPad)
-                        if store.profile.manualKcal != nil {
-                            Button("Usa il calcolo") { store.profile.manualKcal = nil; manualText = "" }.font(.caption)
-                        }
-                    }
-                    .onSubmit { store.profile.manualKcal = manualText.italianDouble }
-                    .onChange(of: manualText) { _, t in store.profile.manualKcal = t.isEmpty ? nil : t.italianDouble }
-                } header: { Text("Obiettivi") } footer: {
-                    Text("I giorni di allenamento hanno più carboidrati e quelli di riposo meno, con la stessa media settimanale. Dopo 2 settimane di dati il mantenimento si adatta da solo.")
-                }
-                Section {
-                    if hasKey {
-                        Label("Analisi con Claude attiva", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.accent)
-                        Button("Prova la chiave") {
-                            keyStatus = "Controllo…"
-                            Task { keyStatus = await FoodAI.test(key: Keychain.read() ?? "") }
-                        }
-                        Button("Rimuovi la chiave", role: .destructive) { Keychain.delete(); hasKey = false; keyStatus = nil }
-                    } else {
-                        SecureField("Chiave API (sk-ant-…)", text: $apiKey)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Button("Salva chiave") {
-                            let key = apiKey
-                            keyStatus = "Controllo…"
-                            Task {
-                                let result = await FoodAI.test(key: key)
-                                keyStatus = result
-                                if result.hasSuffix("✓") { Keychain.save(key); hasKey = true; apiKey = "" }
-                            }
-                        }
-                        .disabled(!apiKey.hasPrefix("sk-ant-"))
-                        Button {
-                            waitingForKey = .claude
-                            UIApplication.shared.open(URL(string: "https://console.anthropic.com/settings/keys")!)
-                        } label: { Label("Accedi ad Anthropic e collega Claude", systemImage: "person.badge.key.fill") }
-                        Text("Crea una chiave e copiala: tornando qui viene collegata da sola.").font(.footnote).foregroundStyle(.secondary)
-                    }
-                    if let keyStatus { Text(keyStatus).font(.footnote).foregroundStyle(.secondary) }
-                } header: { Text("Analisi AI") } footer: {
-                    Text("Tempra usa solo Claude Haiku 5.5: capisce cosa dici e scrivi, legge le foto e fa da coach. Si paga a consumo sul tuo account Anthropic, circa 1 centesimo al giorno con un uso normale. La chiave resta nel portachiavi dell'iPhone.")
-                }
-                JevSection()
-                if FoodAI.isReady || hasKey {
-                    Section {
-                        Toggle("Analisi AI attiva", isOn: $ai.settings.enabled)
-                        LabeledContent("Spesa del mese", value: "\(ai.monthCost.it(2)) $ su \(ai.settings.monthlyBudgetUSD.it(0)) $")
-                        ProgressView(value: min(ai.monthCost / max(ai.settings.monthlyBudgetUSD, 0.01), 1))
-                            .tint(ai.monthCost > ai.settings.monthlyBudgetUSD * 0.8 ? .orange : Theme.accent)
-                        Stepper("Budget mensile: \(ai.settings.monthlyBudgetUSD.it(0)) $", value: $ai.settings.monthlyBudgetUSD,
-                                in: 1...AIGuard.maxMonthlyBudgetCeiling, step: 1)
-                        Stepper("Analisi al giorno: max \(ai.settings.dailyMaxCalls)", value: $ai.settings.dailyMaxCalls,
-                                in: 1...AIGuard.maxDailyCallsCeiling)
-                        LabeledContent("Analisi oggi", value: "\(ai.callsToday)")
-                        if !ai.calls.isEmpty {
-                            DisclosureGroup("Ultime analisi") {
-                                ForEach(ai.calls.suffix(10).reversed()) { call in
-                                    LabeledContent(call.date.formatted(date: .abbreviated, time: .shortened),
-                                                   value: "\(call.outcome) · \(call.costUSD.it(3)) $")
-                                        .font(.caption)
-                                }
-                            }
-                        }
-                    } header: { Text("Limiti e costi AI") } footer: {
-                        Text("Oltre il budget del mese o il numero di analisi del giorno l'app blocca le richieste. Ogni analisi fa al massimo 3 tentativi. All'80% del budget ricevi una notifica. I costi sono stimati dai token che Anthropic riporta.")
-                    }
-                }
-                Section {
-                    if FoodStore.shared.isAvailable {
-                        LabeledContent("Alimenti nel database", value: FoodStore.shared.count.formatted())
-                        LabeledContent("Base del", value: FoodStore.shared.built ?? "–")
-                        LabeledContent("Aggiornati via internet", value: dbUpdated.formatted())
-                        LabeledContent("Ultimo aggiornamento", value: FoodUpdater.lastUpdate?.formatted(date: .abbreviated, time: .shortened) ?? "mai")
-                        Button(dbUpdating ? "Aggiornamento in corso…" : "Aggiorna ora") {
-                            dbUpdating = true
-                            Task {
-                                await FoodUpdater.run()
-                                dbUpdated = FoodStore.shared.updatedCount
-                                dbUpdating = false
-                            }
-                        }
-                        .disabled(dbUpdating)
-                    } else {
-                        Text("Database grande non incluso in questa versione: uso la tabella di base e la ricerca online.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                } header: { Text("Database alimenti") } footer: {
-                    Text("Prodotti venduti in Italia da Open Food Facts (licenza ODbL, openfoodfacts.org) e alimenti generici da USDA FoodData Central. Si aggiorna da solo via internet ogni 7 giorni (in background, di solito di notte) con i prodotti nuovi o modificati.")
-                }
-                Section {
-                    if let release = updates.available {
-                        LabeledContent("Nuova versione", value: "\(release.version) (\(release.build))")
-                        if !release.notes.isEmpty { Text(release.notes).font(.footnote).foregroundStyle(.secondary) }
-                        Button("Aggiorna") { updates.openSideStore() }
-                    } else {
-                        LabeledContent("Versione", value: "\(UpdateChecker.currentVersion) (\(UpdateChecker.currentBuild)) · aggiornata")
-                    }
-                    if let last = updates.lastCheck {
-                        LabeledContent("Ultimo controllo", value: last.formatted(date: .abbreviated, time: .shortened))
-                    }
-                    Button(checking ? "Controllo…" : "Controlla aggiornamenti") {
-                        checking = true
-                        Task { await updates.checkIfNeeded(force: true); checking = false }
-                    }
-                    .disabled(checking)
-                    Button("Aggiungi la fonte a SideStore") { updates.openSideStore() }
-                } header: { Text("Aggiornamenti app") } footer: {
-                    Text("Ogni nuova versione viene pubblicata automaticamente e l'app te lo segnala. Con SideStore si installa con un tocco; con Sideloadly \"Aggiorna\" apre la pagina dove scaricare l'.ipa da installare dal computer. I dati restano.")
-                }
-                Section("App") {
-                    NavigationLink { GymSettingsView() } label: {
-                        LabeledContent { Text(GymMonitor.shared.gym?.name ?? "Non impostata") } label: { Label("Palestra", systemImage: "mappin.and.ellipse") }
-                    }
-                    NavigationLink { SensorsView() } label: { Label("Anello e occhiali", systemImage: "sensor.tag.radiowaves.forward") }
-                        .accessibilityIdentifier("sensors")
-                    Toggle("Modalità semplice (pulsanti grandi)", isOn: $store.profile.simpleMode)
-                    Toggle("Apple Salute", isOn: $store.profile.useHealth)
-                        .onChange(of: store.profile.useHealth) { _, on in if on { Sync.importHealth(context: context) } }
-                    if store.profile.useHealth {
-                        HealthStatusRow { Sync.syncHealth(context: context) }
-                    }
-                    Button { app.sheet = .debug } label: { Label("Pannello di debug", systemImage: "ladybug") }
-                }
-                Section {
-                    Text("Tempra \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") · i dati restano su questo iPhone.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    Text("I valori nutrizionali sono stime: non sostituiscono il parere di un medico o di un nutrizionista.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 32)
             }
-            .scrollContentBackground(.hidden)
-            .background(AppBackground())
-            .navigationTitle("Profilo")
-            .onAppear { manualText = store.profile.manualKcal.map { $0.it() } ?? "" }
-            .onChange(of: scenePhase) { _, phase in if phase == .active { pickUpCopiedKey() } }
+            .background(AppBackground(heat: 0.5))
+            .navigationTitle(store.profile.name.isEmpty ? "Profilo" : store.profile.name)
+            .navigationDestination(for: Page.self) { page in
+                Group {
+                    switch page {
+                    case .me: Form { ProfileFields(profile: $store.profile) }.navigationTitle("I miei dati")
+                    case .diet: DietView()
+                    case .ai: AISettingsView()
+                    case .glasses: GlassesView()
+                    case .health: HealthSettingsView()
+                    case .sensors: SensorsView()
+                    case .gym: GymSettingsView()
+                    case .app: AppSettingsView()
+                    }
+                }
+                .scrollContentBackground(.hidden)
+                .background(AppBackground(heat: 0.5))
+                .navigationBarTitleDisplayMode(.inline)
+            }
             .onChange(of: store.profile) { _, _ in Sync.afterFoodChange(context: context, day: DayId.today) }
+            #if DEBUG
+            .onAppear { if let page = UITestSupport.value("-page").flatMap(Page.init) { path = [page] } }
+            #endif
         }
     }
 
-    private func connectGemini(_ key: String) {
-        geminiStatus = "Controllo…"
-        Task {
-            let result = await GeminiAI.connect(key: key)
-            geminiStatus = result.message
-            if result.ok { Keychain.save(key, service: Keychain.gemini); geminiReady = true; geminiKey = "" }
+    private var summary: some View {
+        let p = store.profile
+        return HStack(alignment: .top, spacing: 12) {
+            figure(p.weightKg.it(1), "kg adesso")
+            figure(p.targetKg.it(1), "kg obiettivo")
+            figure(Nutrition.dailyTarget(p).it(), "kcal al giorno")
         }
+        .padding(18)
+        .glassCard(22, hero: true)
     }
 
-    private func connectCompatible(_ key: String, _ provider: OpenAICompatibleAI.Provider) {
-        compatibleStatus[provider.name] = "Controllo…"
-        Task {
-            let result = await OpenAICompatibleAI.connect(key: key.trimmingCharacters(in: .whitespacesAndNewlines), provider: provider)
-            compatibleStatus[provider.name] = result.message
-            if result.ok { compatibleKey = "" }
+    private func figure(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.display(23)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+            Text(label).font(.caption).foregroundStyle(.secondary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
-    /// Back from AI Studio / the Anthropic console with a key copied: recognise it and connect it.
-    private func pickUpCopiedKey() {
-        guard let engine = waitingForKey, UIPasteboard.general.hasStrings,
-              let text = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-        switch engine {
-        case .gemini where text.hasPrefix("AIza") && text.count >= 30:
-            waitingForKey = nil
-            connectGemini(text)
-        case .claude where text.hasPrefix("sk-ant-"):
-            waitingForKey = nil
-            keyStatus = "Controllo…"
-            Task {
-                let result = await FoodAI.test(key: text)
-                keyStatus = result
-                if result.hasSuffix("✓") { Keychain.save(text); hasKey = true }
+    private func group(_ rows: [(Page, String, String, String, String)]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(rows, id: \.0) { page, title, subtitle, icon, badge in
+                Button { path = [page] } label: { MenuRow(title: title, subtitle: subtitle, icon: icon, badge: badge) }
+                    .buttonStyle(PressStyle())
+                    .accessibilityIdentifier("profile-\(page.rawValue)")
+                if page != rows.last?.0 { Divider().padding(.leading, 60) }
             }
-        case .glm, .deepseek, .groq:
-            if let provider = OpenAICompatibleAI.provider(engine), OpenAICompatibleAI.looksLikeKey(text, for: provider) {
-                waitingForKey = nil
-                connectCompatible(text, provider)
-            }
-        default: break
         }
+        .padding(.vertical, 4)
+        .glassCard(18)
+    }
+}
+
+struct DietView: View {
+    @EnvironmentObject private var store: ProfileStore
+    @State private var manualText = ""
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Tipo di dieta", selection: $store.profile.diet) {
+                    ForEach(Profile.Diet.allCases) { Text($0.title).tag($0) }
+                }
+                Text(store.profile.diet.summary).font(.footnote).foregroundStyle(.secondary)
+                WeekdayPicker(selection: $store.profile.trainingWeekdaySet)
+            } header: { Text("Dieta e giorni di allenamento") } footer: {
+                Text("Se ti alleni in un altro giorno, l'app lo capisce quando registri una serie.")
+            }
+            Section {
+                let train = Nutrition.goals(store.profile, kind: .training)
+                let rest = Nutrition.goals(store.profile, kind: .rest)
+                LabeledContent("Mantenimento", value: "\(Nutrition.maintenance(store.profile).it()) kcal")
+                LabeledContent("Obiettivo medio", value: "\(Nutrition.dailyTarget(store.profile).it()) kcal")
+                LabeledContent("Giorno di allenamento", value: "\(train.kcal.it()) kcal, \(train.carbs.it()) g di carboidrati")
+                LabeledContent("Giorno di riposo", value: "\(rest.kcal.it()) kcal, \(rest.carbs.it()) g di carboidrati")
+                LabeledContent("Ogni giorno", value: "\(train.protein.it()) g di proteine, \(train.fat.it()) g di grassi")
+                HStack {
+                    TextField("Calorie fisse (facoltativo)", text: $manualText).keyboardType(.numberPad)
+                    if store.profile.manualKcal != nil {
+                        Button("Usa il calcolo") { store.profile.manualKcal = nil; manualText = "" }.font(.caption)
+                    }
+                }
+                .onChange(of: manualText) { _, t in store.profile.manualKcal = t.isEmpty ? nil : t.italianDouble }
+            } header: { Text("Obiettivi") } footer: {
+                Text("Più carboidrati quando ti alleni, meno quando riposi, con la stessa media settimanale. Dopo 2 settimane di dati il mantenimento si adatta da solo.")
+            }
+        }
+        .navigationTitle("Dieta e calorie")
+        .onAppear { manualText = store.profile.manualKcal.map { String(Int($0)) } ?? "" }
+    }
+}
+
+/// The Claude key, how much it is costing, and the quickest way to add credit.
+struct AISettingsView: View {
+    @ObservedObject private var ai = AIGuard.shared
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var apiKey = ""
+    @State private var hasKey = FoodAI.hasKey
+    @State private var status: String?
+    /// Waiting to come back from the Anthropic console with a key copied: it is picked up and checked by itself.
+    @State private var waiting = false
+
+    var body: some View {
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("\(ai.monthCost.it(2)) $").font(.display(32)).monospacedDigit()
+                        Text("di \(ai.settings.monthlyBudgetUSD.it(0)) $ questo mese").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    HeatBar(value: ai.monthCost / max(ai.settings.monthlyBudgetUSD, 0.01))
+                    Link(destination: CreditLink.anthropic) { Label("Ricarica i crediti", systemImage: "creditcard").frame(maxWidth: .infinity) }
+                        .glassProminentButton()
+                        .accessibilityIdentifier("ai-credits")
+                }
+                .padding(.vertical, 6)
+            } footer: {
+                Text("Si apre la pagina Billing del tuo account Anthropic: tocca \"Buy credits\". Con un uso normale 5 $ durano mesi.")
+            }
+            Section {
+                if hasKey {
+                    Label("Claude è collegato", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.accent)
+                    Button("Prova la chiave") { check(Keychain.read() ?? "", save: false) }
+                    Button("Rimuovi la chiave", role: .destructive) { Keychain.delete(); hasKey = false; status = nil }
+                } else {
+                    Button {
+                        waiting = true
+                        UIApplication.shared.open(URL(string: "https://platform.claude.com/settings/keys")!)
+                    } label: { Label("Crea la chiave su Anthropic", systemImage: "person.badge.key.fill") }
+                    Text("Entra, crea una chiave e copiala: tornando qui si collega da sola.").font(.footnote).foregroundStyle(.secondary)
+                    SecureField("Oppure incollala qui (sk-ant-…)", text: $apiKey).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button("Salva la chiave") { check(apiKey, save: true) }.disabled(!apiKey.hasPrefix("sk-ant-"))
+                }
+                if let status { Text(status).font(.footnote).foregroundStyle(.secondary) }
+            } header: { Text("Claude") } footer: {
+                Text("Capisce quello che scrivi e detti, legge le foto dei pasti e fa da coach. La chiave resta nel portachiavi dell'iPhone.")
+            }
+            Section {
+                Toggle("Analisi AI attiva", isOn: $ai.settings.enabled)
+                Stepper("Limite al mese: \(ai.settings.monthlyBudgetUSD.it(0)) $", value: $ai.settings.monthlyBudgetUSD, in: 1...AIGuard.maxMonthlyBudgetCeiling, step: 1)
+                Stepper("Al massimo \(ai.settings.dailyMaxCalls) analisi al giorno", value: $ai.settings.dailyMaxCalls, in: 1...AIGuard.maxDailyCallsCeiling)
+                LabeledContent("Analisi di oggi", value: "\(ai.callsToday)")
+                if !ai.calls.isEmpty {
+                    DisclosureGroup("Ultime analisi") {
+                        ForEach(ai.calls.suffix(10).reversed()) { call in
+                            LabeledContent(call.date.formatted(date: .abbreviated, time: .shortened), value: "\(call.outcome), \(call.costUSD.it(3)) $").font(.caption)
+                        }
+                    }
+                }
+            } header: { Text("Limiti di spesa") } footer: {
+                Text("Oltre il limite l'app si ferma e te lo dice. All'80% ricevi una notifica.")
+            }
+            JevSection()
+        }
+        .navigationTitle("AI e crediti")
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, waiting, UIPasteboard.general.hasStrings,
+                  let text = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), text.hasPrefix("sk-ant-") else { return }
+            waiting = false
+            check(text, save: true)
+        }
+    }
+
+    private func check(_ key: String, save: Bool) {
+        status = "Controllo…"
+        Task {
+            let result = await FoodAI.test(key: key)
+            status = result
+            if save, result.hasSuffix("✓") { Keychain.save(key); hasKey = true; apiKey = "" }
+        }
+    }
+}
+
+struct HealthSettingsView: View {
+    @EnvironmentObject private var store: ProfileStore
+    @Environment(\.modelContext) private var context
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Usa Apple Salute", isOn: $store.profile.useHealth)
+                    .onChange(of: store.profile.useHealth) { _, on in if on { Sync.importHealth(context: context) } }
+                if store.profile.useHealth { HealthStatusRow { Sync.syncHealth(context: context) } }
+            } footer: {
+                Text("L'Apple Watch non va configurato: quello che misura (passi, battito, sonno, calorie, allenamenti) arriva in Salute e da lì a Tempra. Il timer del recupero compare da solo sull'orologio.")
+            }
+        }
+        .navigationTitle("Salute e Apple Watch")
+    }
+}
+
+struct AppSettingsView: View {
+    @EnvironmentObject private var store: ProfileStore
+    @EnvironmentObject private var app: AppState
+    @ObservedObject private var updates = UpdateChecker.shared
+    @AppStorage("voice.on") private var voice = false
+    @State private var checking = false
+    @State private var dbUpdated = FoodStore.shared.updatedCount
+    @State private var dbUpdating = false
+
+    var body: some View {
+        Form {
+            Section {
+                if let release = updates.available {
+                    LabeledContent("Nuova versione", value: release.version)
+                    if !release.notes.isEmpty { Text(release.notes).font(.footnote).foregroundStyle(.secondary) }
+                    Button("Aggiorna") { updates.openSideStore() }
+                } else {
+                    LabeledContent("Versione", value: "\(UpdateChecker.currentVersion) (\(UpdateChecker.currentBuild))")
+                }
+                Button(checking ? "Controllo…" : "Controlla aggiornamenti") {
+                    checking = true
+                    Task { await updates.checkIfNeeded(force: true); checking = false }
+                }
+                .disabled(checking)
+            } header: { Text("Aggiornamenti") } footer: {
+                Text("Con Impactor scarica il nuovo file sul PC e installalo sopra questa versione: i dati restano.")
+            }
+            Section("Aspetto e suoni") {
+                Toggle("Numeri più grandi", isOn: $store.profile.simpleMode)
+                Toggle("Voce dell'app", isOn: $voice)
+            }
+            Section {
+                if FoodStore.shared.isAvailable {
+                    LabeledContent("Alimenti", value: FoodStore.shared.count.formatted())
+                    LabeledContent("Aggiornati via internet", value: dbUpdated.formatted())
+                    Button(dbUpdating ? "Aggiornamento in corso…" : "Aggiorna adesso") {
+                        dbUpdating = true
+                        Task {
+                            await FoodUpdater.run()
+                            dbUpdated = FoodStore.shared.updatedCount
+                            dbUpdating = false
+                        }
+                    }
+                    .disabled(dbUpdating)
+                } else {
+                    Text("Questa versione usa la tabella di base e la ricerca online.").font(.footnote).foregroundStyle(.secondary)
+                }
+            } header: { Text("Database degli alimenti") } footer: {
+                Text("Prodotti da Open Food Facts (licenza ODbL) e alimenti generici da USDA FoodData Central. Si aggiorna da solo ogni 7 giorni.")
+            }
+            Section {
+                Button { app.sheet = .debug } label: { Label("Pannello di debug", systemImage: "ladybug") }
+            }
+        }
+        .navigationTitle("App e aggiornamenti")
     }
 }
 
@@ -276,7 +341,7 @@ struct OnboardingView: View {
             Form {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Benvenuto in Tempra").font(.title.bold())
+                        Text("Benvenuto in Tempra").font(.display(30))
                         Text("Rispondi a qualche domanda: calcolo calorie e macro per i giorni di allenamento e di riposo. Puoi cambiare tutto dopo in Profilo.")
                             .foregroundStyle(.secondary)
                     }
@@ -327,6 +392,8 @@ struct OnboardingView: View {
                     .listRowBackground(Color.clear)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(AppBackground(heat: 0.2))
         }
     }
 }
@@ -346,7 +413,7 @@ struct WeekdayPicker: View {
                 } label: {
                     Text(letter).font(.subheadline.bold())
                         .frame(maxWidth: .infinity, minHeight: 36)
-                        .background(on ? Theme.accent : Color.secondary.opacity(0.15), in: Circle())
+                        .background(on ? AnyShapeStyle(Theme.action) : AnyShapeStyle(Theme.background), in: Circle())
                         .foregroundStyle(on ? .white : .primary)
                 }
                 .buttonStyle(.plain)

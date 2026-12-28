@@ -32,6 +32,8 @@ struct AlbumPhotoSource: MealPhotoSource {
 
     var name = "Occhiali"
     var album: String
+    /// Photos already seen: not read again.
+    var known: Set<String> = []
 
     static func allowed() async -> Bool {
         let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
@@ -55,7 +57,7 @@ struct AlbumPhotoSource: MealPhotoSource {
         var assets: [PHAsset] = []
         PHAsset.fetchAssets(in: collection, options: options).enumerateObjects { asset, _, _ in assets.append(asset) }
         var out: [IncomingPhoto] = []
-        for asset in assets {
+        for asset in assets where !known.contains(asset.localIdentifier) {
             if let data = await Self.data(of: asset) {
                 out.append(IncomingPhoto(key: asset.localIdentifier, takenAt: asset.creationDate ?? .now, data: data))
             }
@@ -63,7 +65,7 @@ struct AlbumPhotoSource: MealPhotoSource {
         return out
     }
 
-    private static func data(of asset: PHAsset) async -> Data? {
+    static func data(of asset: PHAsset) async -> Data? {
         let options = PHImageRequestOptions()
         options.deliveryMode = .highQualityFormat
         options.isNetworkAccessAllowed = true
@@ -128,11 +130,16 @@ final class MealInbox: ObservableObject {
         get { UserDefaults.standard.string(forKey: "glasses.album") }
         set { UserDefaults.standard.set(newValue, forKey: "glasses.album") }
     }
-    /// "Aggiungi da solo al diario": off unless the user turns it on.
-    static var automatic: Bool { UserDefaults.standard.bool(forKey: "glasses.automatic") }
-    private static var lastImport: Date {
-        get { UserDefaults.standard.object(forKey: "glasses.last") as? Date ?? Calendar.current.startOfDay(for: .now) }
-        set { UserDefaults.standard.set(newValue, forKey: "glasses.last") }
+    /// The dishes go into the diary by themselves, with an "Annulla" in Oggi. It can be turned off.
+    static var automatic: Bool { UserDefaults.standard.object(forKey: "glasses.automatic") as? Bool ?? true }
+    /// Photos older than the day the glasses were connected are left alone.
+    private static var since: Date {
+        UserDefaults.standard.object(forKey: "glasses.since") as? Date ?? Calendar.current.startOfDay(for: .now)
+    }
+    static func connected() { UserDefaults.standard.set(Calendar.current.startOfDay(for: .now), forKey: "glasses.since") }
+    /// Added by themselves and not yet looked at by the user.
+    @Published private(set) var news = UserDefaults.standard.stringArray(forKey: "glasses.news") ?? [] {
+        didSet { if real { UserDefaults.standard.set(news, forKey: "glasses.news") } }
     }
 
     /// Coming back online starts the queue again, without opening anything.
@@ -146,11 +153,15 @@ final class MealInbox: ObservableObject {
 
     /// When the app opens: new photos from the album, then the recognition of what is waiting.
     func refresh() async {
-        if let album = Self.album, PHPhotoLibrary.authorizationStatus(for: .readWrite) != .notDetermined {
-            let source = AlbumPhotoSource(album: album)
-            if let new = try? await source.photos(after: Self.lastImport), let newest = new.map(\.takenAt).max() {
-                add(new, from: source.name)
-                Self.lastImport = newest
+        if PHPhotoLibrary.authorizationStatus(for: .readWrite) != .notDetermined {
+            let known = Set(store.fetch(MealPhoto.self).map(\.key))
+            var sources: [MealPhotoSource] = []
+            if let album = Self.album { sources.append(AlbumPhotoSource(album: album, known: known)) }
+            if let signature = GlassesSignature.saved { sources.append(GlassesPhotoSource(signature: signature, known: known)) }
+            // photos carry the hour they were taken, not the one they were transferred: look back two days, never before the connection
+            let from = max(Self.since, Date.now.addingTimeInterval(-48 * 3600))
+            for source in sources {
+                if let new = try? await source.photos(after: from), !new.isEmpty { add(new, from: source.name) }
             }
         }
         await process()
@@ -243,9 +254,36 @@ final class MealInbox: ObservableObject {
         if real { Sync.afterFoodChange(context: context, day: day) }
     }
 
-    func saveReady(context: ModelContext) {
-        guard Self.automatic else { return }
-        for photo in pending where photo.status == .pronta { save(photo, context: context) }
+    /// Everything recognised goes into the diary, when the user wants it so. Returns what was added.
+    @discardableResult
+    func saveReady(context: ModelContext) -> [MealPhoto] {
+        guard Self.automatic else { return [] }
+        let ready = pending.filter { $0.status == .pronta && $0.kcal > 0 }
+        for photo in ready {
+            save(photo, context: context)
+            news.append(photo.key)
+        }
+        return ready
+    }
+
+    var newsPhotos: [MealPhoto] {
+        guard !news.isEmpty else { return [] }
+        return store.fetch(sort: [SortDescriptor(\MealPhoto.takenAt, order: .reverse)]).filter { news.contains($0.key) }
+    }
+
+    func seen() { news = [] }
+
+    /// Takes back what a photo wrote in the diary.
+    func undo(_ photo: MealPhoto, context: ModelContext) {
+        let day = DayId.string(photo.takenAt), at = photo.takenAt
+        let names = Set(photo.items.map(\.name))
+        for entry in (try? context.fetch(FetchDescriptor<FoodEntry>(predicate: #Predicate { $0.day == day }))) ?? []
+        where abs(entry.createdAt.timeIntervalSince(at)) < 0.5 && names.contains(entry.name) { context.delete(entry) }
+        try? context.save()
+        photo.status = .scartata
+        news.removeAll { $0 == photo.key }
+        store.save()
+        if real { Sync.afterFoodChange(context: context, day: day) }
     }
 
     /// Still to be dealt with, newest first.
@@ -257,29 +295,45 @@ final class MealInbox: ObservableObject {
     static func key(of data: Data) -> String { SHA256.hash(data: data).prefix(12).map { String(format: "%02x", $0) }.joined() }
 }
 
-/// In Oggi, only when there is something waiting.
+/// In Oggi, only when the glasses brought something: what was added (with Annulla), or what is waiting.
 struct MealInboxBanner: View {
     @ObservedObject private var inbox = MealInbox.shared
     @ObservedObject private var store = SensorStore.shared
+    @Environment(\.modelContext) private var context
     @State private var showing = false
 
     var body: some View {
+        let added = inbox.newsPhotos
+        if !added.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label("Aggiunto dagli occhiali", systemImage: "eyeglasses").font(.cardTitle)
+                    Spacer()
+                    Button("Va bene") { withAnimation(.snappy) { inbox.seen() } }.glassButton().controlSize(.small)
+                }
+                ForEach(added, id: \.key) { photo in
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(photo.dish).font(.subheadline)
+                            Text("\(MealSlot.at(photo.takenAt).title), \(photo.kcal.it()) kcal").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 4)
+                        Button("Annulla", role: .destructive) { withAnimation(.snappy) { inbox.undo(photo, context: context) } }.font(.footnote.weight(.semibold))
+                    }
+                }
+            }
+            .padding(16)
+            .glassCard(18)
+            .accessibilityIdentifier("glasses-news")
+        }
         let photos = inbox.pending, ready = photos.filter { $0.status == .pronta }
         if !photos.isEmpty {
             Button { showing = true } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "eyeglasses").font(.title2).foregroundStyle(Theme.accent)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(ready.first.map { "\($0.dish) · \($0.kcal.it()) kcal" } ?? "Foto in attesa: \(photos.count)").font(.subheadline.weight(.semibold))
-                        Text(ready.isEmpty ? "Le riconosco appena c'è connessione" : "Dagli occhiali: controlla e aggiungi").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                }
-                .padding(14)
-                .glassCard(18)
+                MenuRow(title: ready.first.map { "\($0.dish), \($0.kcal.it()) kcal" } ?? "Foto in attesa: \(photos.count)",
+                        subtitle: ready.isEmpty ? "Le riconosco appena c'è connessione" : "Dagli occhiali: controlla e aggiungi", icon: "eyeglasses")
+                    .glassCard(18)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .accessibilityIdentifier("meal-inbox")
             .sheet(isPresented: $showing) { MealInboxView(inbox: inbox) }
         }

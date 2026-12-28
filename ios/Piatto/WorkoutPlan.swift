@@ -287,7 +287,7 @@ enum WorkoutPlan {
 
     /// Plain text of the plan, for sharing.
     static var text: String {
-        var out = ["NOMOREDIET · \(name)", meta, ""]
+        var out = ["TEMPRA · \(name)", meta, ""]
         for day in days {
             out.append("\(day.name.uppercased()) – \(day.focus)")
             for block in day.blocks {

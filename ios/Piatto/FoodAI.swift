@@ -40,6 +40,11 @@ enum FoodAI {
 
     static var hasKey: Bool { Keychain.read() != nil }
 
+    /// "Your credit balance is too low…" in plain Italian; the screens put a "Ricarica i crediti" button under it.
+    static func creditProblem(_ message: String) -> Failure? {
+        message.localizedCaseInsensitiveContains("credit balance") ? .server("il credito Anthropic è finito. Ricaricalo e riprova.") : nil
+    }
+
     /// At least one engine is ready: with "Scelta automatica" any connected free engine (or the iPhone's own model),
     /// otherwise the one chosen in Profile.
     @MainActor static var isReady: Bool { !AIRouter.engines(for: .text).isEmpty }
@@ -112,6 +117,7 @@ enum FoodAI {
             if status == 200 { break }
             let message = (json["error"] as? [String: Any])?["message"] as? String ?? "HTTP \(status)"
             DebugLog.shared.add("error", "ai", "Tentativo \(attempt): HTTP \(status) \(message)")
+            if let credit = creditProblem(message) { outcome = "credito"; throw credit }
             let retryable = status == 429 || status == 529 || status >= 500
             if retryable && attempt < AIGuard.maxAttempts {
                 try await Task.sleep(for: .seconds(AIGuard.backoff(attempt: attempt, retryAfter: http?.value(forHTTPHeaderField: "retry-after"))))

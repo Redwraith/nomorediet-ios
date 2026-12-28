@@ -389,6 +389,7 @@ final class RepCounterViewController: UIViewController, AVCaptureVideoDataOutput
     }
 
     private func say(_ text: String) {
+        guard UserDefaults.standard.bool(forKey: "voice.on") else { return }
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(language: "it-IT")
         utterance.rate = 0.55

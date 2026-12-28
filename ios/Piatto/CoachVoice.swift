@@ -28,8 +28,12 @@ final class CoachVoice: NSObject, ObservableObject, AVAudioPlayerDelegate {
     /// Gemini prebuilt voices: warm and natural in Italian.
     private var geminiVoice: String { gender == .uomo ? "Charon" : "Kore" }
 
+    /// The app is silent unless "Voce" is turned on in Profilo → App.
+    static var on: Bool { UserDefaults.standard.bool(forKey: "voice.on") }
+
     func speak(_ text: String) {
         stop()
+        guard Self.on else { return }
         let clean = text.replacingOccurrences(of: "*", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: .duckOthers)

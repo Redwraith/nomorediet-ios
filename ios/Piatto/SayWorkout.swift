@@ -21,18 +21,15 @@ struct SayWorkoutCard: View {
                 .lineLimit(2...6)
                 .focused($focused)
                 .padding(10)
-                .background(Theme.background, in: RoundedRectangle(cornerRadius: 12))
+                .background(Theme.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .accessibilityIdentifier("say-workout-text")
             HStack(spacing: 10) {
-                Button {} label: {
-                    Label(listening ? "Ti ascolto…" : "Tieni premuto e parla", systemImage: listening ? "waveform" : "mic.fill")
+                Button { if listening { stopListening() } else { startListening() } } label: {
+                    Label(listening ? "Ti ascolto: tocca per finire" : "Parla", systemImage: listening ? "waveform" : "mic.fill")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .glassButton()
                 .tint(listening ? .red : Theme.accent)
-                .simultaneousGesture(DragGesture(minimumDistance: 0)
-                    .onChanged { _ in if !listening { startListening() } }
-                    .onEnded { _ in stopListening() })
                 .accessibilityIdentifier("say-workout-mic")
                 Button { Task { await analyze() } } label: {
                     if working { ProgressView().frame(width: 44, height: 44) } else {

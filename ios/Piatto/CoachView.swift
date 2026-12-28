@@ -8,10 +8,24 @@ struct CoachTab: View {
     @EnvironmentObject private var app: AppState
     @ObservedObject private var health = HealthCache.shared
     @Environment(\.modelContext) private var context
-    @Query private var entries: [FoodEntry]
-    @Query private var weights: [WeightEntry]
+    /// Only what this screen talks about: the last two weeks.
+    @Query(Self.food) private var entries: [FoodEntry]
+    @Query(Self.weighIns) private var weights: [WeightEntry]
     @Query private var dayInfos: [DayInfo]
-    @Query private var sets: [SetLog]
+    @Query(Self.lastSets) private var sets: [SetLog]
+
+    private static var food: FetchDescriptor<FoodEntry> {
+        let from = DayId.shift(DayId.today, by: -14)
+        return FetchDescriptor<FoodEntry>(predicate: #Predicate { $0.day >= from })
+    }
+    private static var weighIns: FetchDescriptor<WeightEntry> {
+        let from = DayId.shift(DayId.today, by: -14)
+        return FetchDescriptor<WeightEntry>(predicate: #Predicate { $0.day >= from })
+    }
+    private static var lastSets: FetchDescriptor<SetLog> {
+        let from = DayId.shift(DayId.today, by: -14)
+        return FetchDescriptor<SetLog>(predicate: #Predicate { $0.day >= from })
+    }
 
     @State private var showReview = false
     @State private var showCheckIn = false
@@ -21,15 +35,6 @@ struct CoachTab: View {
     private var kind: DayKind { DayKind.of(DayId.today, saved: dayInfos.first { $0.day == DayId.today }?.kind, profile: store.profile) }
     private var goals: Goals { Nutrition.goals(store.profile, kind: kind) }
 
-    /// Consecutive days with food logged, up to today.
-    private var streak: Int {
-        let days = Set(entries.map(\.day))
-        var count = 0, day = DayId.today
-        if !days.contains(day) { day = DayId.shift(day, by: -1) }
-        while days.contains(day) { count += 1; day = DayId.shift(day, by: -1) }
-        return count
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -37,13 +42,13 @@ struct CoachTab: View {
                     NavigationLink { CoachChatView() } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "bubble.left.and.text.bubble.right.fill").font(.title2).foregroundStyle(.white)
-                                .frame(width: 48, height: 48).background(Theme.accent, in: Circle())
+                                .frame(width: 52, height: 52).background(Theme.action, in: Circle())
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Parla con il coach").font(.headline)
-                                Text("Scrivi o parla: serie, cibo, modifiche alla scheda").font(.caption).foregroundStyle(.secondary)
+                                Text("Parla con il coach").font(.bigTitle)
+                                Text("Scrivi o detta: serie, cibo, modifiche alla scheda").font(.footnote).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 4)
-                            Image(systemName: "mic.fill").foregroundStyle(Theme.accent)
+                            Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
                         }
                         .padding(14)
                         .glassCard(18)
@@ -82,7 +87,7 @@ struct CoachTab: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)
             }
-            .background(AppBackground())
+            .background(AppBackground(heat: 0.65))
             .navigationTitle("Coach")
             .refreshable { Sync.syncHealth(context: context) }
             .sheet(isPresented: $showReview) { ReviewSheet() }
@@ -96,26 +101,6 @@ struct CoachTab: View {
                 .presentationDetents([.medium, .large])
             }
         }
-    }
-
-    private var heroCard: some View {
-        let progress = Double(Hero.xp) / Double(max(Hero.nextLevelXP, 1))
-        return HStack(spacing: 16) {
-            ZStack {
-                Ring(progress: progress, color: .purple, width: 8)
-                Image(systemName: "shield.lefthalf.filled").font(.title).foregroundStyle(.purple)
-            }
-            .frame(width: 78, height: 78)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(Hero.title) · livello \(Hero.level)").font(.headline)
-                Text("\(Hero.xp) / \(Hero.nextLevelXP) punti").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                Text(streak > 0 ? "🔥 \(streak) giorni di fila con il diario" : "Registra un pasto per iniziare la serie").font(.subheadline)
-            }
-            Spacer()
-        }
-        .padding(14)
-        .background(LinearGradient(colors: [.purple.opacity(0.18), Theme.card], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 18))
     }
 
     private func readinessCard(_ score: Int) -> some View {

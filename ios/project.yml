@@ -16,8 +16,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.piatto.ios
         PRODUCT_NAME: Nomorediet
-        MARKETING_VERSION: "5.7"
-        CURRENT_PROJECT_VERSION: "64"
+        MARKETING_VERSION: "6.0"
+        CURRENT_PROJECT_VERSION: "65"
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -42,24 +42,24 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIStatusBarStyle: UIStatusBarStyleDefault
         ITSAppUsesNonExemptEncryption: false
-        NSCameraUsageDescription: Nomorediet usa la fotocamera per i codici a barre, le etichette, la bilancia, le foto dei pasti e delle confezioni e per contare le ripetizioni.
-        NSSpeechRecognitionUsageDescription: Nomorediet trasforma in testo quello che dici quando tieni premuto il pulsante per parlare.
+        NSCameraUsageDescription: Tempra usa la fotocamera per i codici a barre, le etichette, la bilancia, le foto dei pasti e delle confezioni e per contare le ripetizioni.
+        NSSpeechRecognitionUsageDescription: Tempra trasforma in testo quello che dici quando tieni premuto il pulsante per parlare.
         NSSupportsLiveActivities: true
-        NSLocationWhenInUseUsageDescription: Nomorediet usa la posizione per riconoscere quando arrivi in palestra e aprire l'allenamento.
-        NSLocationAlwaysAndWhenInUseUsageDescription: Nomorediet controlla solo se entri o esci dalla tua palestra, anche ad app chiusa, per aprirti l'allenamento e ricordarti la creatina. La posizione non lascia l'iPhone.
+        NSLocationWhenInUseUsageDescription: Tempra usa la posizione per riconoscere quando arrivi in palestra e aprire l'allenamento.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Tempra controlla solo se entri o esci dalla tua palestra, anche ad app chiusa, per aprirti l'allenamento e ricordarti la creatina. La posizione non lascia l'iPhone.
         # bluetooth-central: the ring keeps sending with the screen locked
         UIBackgroundModes: [processing, fetch, bluetooth-central]
-        NSBluetoothAlwaysUsageDescription: Nomorediet si collega al tuo anello smart per contare le ripetizioni e leggere batteria, battito, SpO₂, passi e sonno. I dati restano sull'iPhone.
+        NSBluetoothAlwaysUsageDescription: Tempra si collega al tuo anello smart per contare le ripetizioni e leggere batteria, battito, SpO₂, passi e sonno. I dati restano sull'iPhone.
         BGTaskSchedulerPermittedIdentifiers: [app.piatto.ios.fooddb]
         CFBundleURLTypes:
           - CFBundleURLName: app.piatto.ios
             CFBundleURLSchemes: [nomorediet]
-        NSPhotoLibraryUsageDescription: Nomorediet usa le foto che scegli e quelle nell'album degli occhiali per analizzare i pasti.
-        NSHealthShareUsageDescription: Nomorediet legge da Salute (iPhone e Apple Watch) passi, distanza, calorie attive e a riposo, minuti di esercizio, battito, HRV, VO2 max, sonno, peso, grasso corporeo e allenamenti, per calcolare le tue calorie e il piano.
-        NSCalendarsFullAccessUsageDescription: Nomorediet legge dal Calendario la scheda di allenamento che segui (per esempio gli eventi del tuo Google Calendar) per mostrarla nell'app.
-        NSMotionUsageDescription: Nomorediet usa i sensori di movimento dell'iPhone per contare le ripetizioni quando lo scegli tu.
-        NSHealthUpdateUsageDescription: Nomorediet non scrive dati in Salute (solo i test automatici sul simulatore aggiungono dati di prova).
-        NSMicrophoneUsageDescription: Nomorediet usa il microfono solo mentre tieni premuto il pulsante per parlare.
+        NSPhotoLibraryUsageDescription: Tempra usa le foto che scegli e quelle nell'album degli occhiali per analizzare i pasti.
+        NSHealthShareUsageDescription: Tempra legge da Salute (iPhone e Apple Watch) passi, distanza, calorie attive e a riposo, minuti di esercizio, battito, HRV, VO2 max, sonno, peso, grasso corporeo e allenamenti, per calcolare le tue calorie e il piano.
+        NSCalendarsFullAccessUsageDescription: Tempra legge dal Calendario la scheda di allenamento che segui (per esempio gli eventi del tuo Google Calendar) per mostrarla nell'app.
+        NSMotionUsageDescription: Tempra usa i sensori di movimento dell'iPhone per contare le ripetizioni quando lo scegli tu.
+        NSHealthUpdateUsageDescription: Tempra non scrive dati in Salute (solo i test automatici sul simulatore aggiungono dati di prova).
+        NSMicrophoneUsageDescription: Tempra usa il microfono solo mentre tieni premuto il pulsante per parlare.
     scheme:
       testTargets: [NomoredietTests]
   NomoredietWidgets:
@@ -70,8 +70,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.piatto.ios.widgets
         PRODUCT_NAME: NomoredietWidgets
-        MARKETING_VERSION: "5.7"
-        CURRENT_PROJECT_VERSION: "64"
+        MARKETING_VERSION: "6.0"
+        CURRENT_PROJECT_VERSION: "65"
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
         CODE_SIGN_ENTITLEMENTS: Widgets/Widgets.entitlements

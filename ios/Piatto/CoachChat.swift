@@ -40,9 +40,6 @@ final class CoachChat: ObservableObject {
     static let shared = CoachChat()
     @Published private(set) var messages: [ChatMessage] = []
     @Published private(set) var thinking = false
-    @Published var speaks = UserDefaults.standard.object(forKey: "coach.voice") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(speaks, forKey: "coach.voice") }
-    }
     private let speaker = AVSpeechSynthesizer()
     private static let key = "coach.chat.v1"
 
@@ -108,7 +105,7 @@ final class CoachChat: ObservableObject {
         if told.isEmpty { told = WorkoutTextParser.parse(text) }
         messages.append(ChatMessage(fromUser: false, text: reply, pending: told.isEmpty ? nil : told))
         save()
-        if spoken || speaks { CoachVoice.shared.speak(reply) }
+        CoachVoice.shared.speak(reply)
     }
 
     /// The user confirmed (or rejected) the sets of a coach message.
@@ -384,6 +381,7 @@ enum CoachAI {
         guard status == 200 else {
             outcome = "HTTP \(status)"
             if status == 401 || status == 403 { throw FoodAI.Failure.badKey }
+            if let credit = FoodAI.creditProblem((json["error"] as? [String: Any])?["message"] as? String ?? "") { throw credit }
             throw FoodAI.Failure.server((json["error"] as? [String: Any])?["message"] as? String ?? "HTTP \(status)")
         }
         if json["stop_reason"] as? String == "refusal" { outcome = "rifiuto"; throw FoodAI.Failure.refused }
@@ -535,7 +533,6 @@ private extension CharacterSet {
 struct CoachChatView: View {
     @Environment(\.modelContext) private var context
     @ObservedObject private var chat = CoachChat.shared
-    @ObservedObject private var voice = CoachVoice.shared
     @State private var draft = ""
     @State private var listening = false
     @State private var voiceError: String?
@@ -567,17 +564,7 @@ struct CoachChatView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Toggle(isOn: $chat.speaks) { Label("Risposte a voce", systemImage: "speaker.wave.2") }
-                    Picker("Voce", selection: $voice.gender) {
-                        Text("Voce di uomo").tag(CoachVoice.Gender.uomo)
-                        Text("Voce di donna").tag(CoachVoice.Gender.donna)
-                    }
-                    Button { voice.speak(voice.gender == .uomo ? "Ciao, sono il tuo coach. Andiamo ad allenarci!" : "Ciao, sono la tua coach. Andiamo ad allenarci!") } label: {
-                        Label("Prova la voce", systemImage: "play.circle")
-                    }
-                    Button(role: .destructive) { chat.clear() } label: { Label("Cancella la chat", systemImage: "trash") }
-                } label: { Image(systemName: chat.speaks ? "speaker.wave.2.fill" : "speaker.slash") }
+                Button(role: .destructive) { chat.clear() } label: { Image(systemName: "trash") }.accessibilityLabel("Cancella la chat")
             }
         }
         .onDisappear { chat.stopSpeaking() }
@@ -605,12 +592,12 @@ struct CoachChatView: View {
                     .textSelection(.enabled)
                 if let pending = m.pending { setsCard(m, pending) }
                 if let days = m.planDays { planCard(m, days) }
+                if !m.fromUser, m.text.contains("credito Anthropic") { CreditLink(message: m.text) }
             }
             .font(.body)
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(m.fromUser ? Theme.accent : Theme.card, in: RoundedRectangle(cornerRadius: 18))
+            .background(m.fromUser ? AnyShapeStyle(Theme.action) : AnyShapeStyle(Theme.card), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .foregroundStyle(m.fromUser ? .white : .primary)
-            .contextMenu { if !m.fromUser { Button("Ascolta") { chat.speak(m.text) } } }
             if !m.fromUser { Spacer(minLength: 40) }
         }
     }
@@ -667,7 +654,7 @@ struct CoachChatView: View {
                 .padding(.horizontal, 12).padding(.vertical, 9)
                 .glassCard(20)
             if draft.isEmpty {
-                // hold to talk: the transcript is sent and the coach answers aloud
+                // hold to talk: the transcript is sent
                 Image(systemName: listening ? "waveform.circle.fill" : "mic.circle.fill")
                     .font(.system(size: 38))
                     .foregroundStyle(listening ? .red : Theme.accent)

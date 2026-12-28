@@ -88,7 +88,7 @@ final class NomoredietUITests: XCTestCase {
         shot("06-allenamento-precedente")
         app.buttons["workout-start"].tap()
         shot("07-seduta")
-        let swap = app.buttons["Cambia esercizio"].firstMatch
+        let swap = app.buttons.matching(NSPredicate(format: "label == 'Cambia esercizio'")).firstMatch
         if swap.waitForExistence(timeout: 5) {
             swap.tap()
             shot("08-cambia-esercizio")
@@ -114,6 +114,7 @@ final class NomoredietUITests: XCTestCase {
 
     func test3_Salute_passi() {
         tab("tab-profilo", "Profilo")
+        app.buttons["profile-health"].tap()
         let connect = app.buttons["health-connect"]
         for _ in 0..<10 where !connect.isHittable { app.swipeUp() }
         shot("11-profilo-salute")

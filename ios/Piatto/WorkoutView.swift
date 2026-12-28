@@ -4,73 +4,71 @@ import UserNotifications
 
 struct WorkoutTab: View {
     @EnvironmentObject private var app: AppState
-    @StateObject private var timer = RestTimer.shared
-    @Query(sort: \SetLog.createdAt, order: .reverse) private var logs: [SetLog]
-    @State private var showWhy = false
-    @State private var path: [WorkoutDay] = []
-    @State private var showTimer = false
-
+    @ObservedObject private var timer = RestTimer.shared
     @ObservedObject private var plan = PlanStore.shared
-    @State private var syncing = false
-    @State private var syncMessage: String?
-    @State private var showHistory = false
-    @State private var showBuilder = false
+    /// The last sessions are enough to know what comes next.
+    @Query(Self.latest) private var logs: [SetLog]
+    @State private var path: [WorkoutDay] = []
+    @State private var tool: Tool?
+    @Namespace private var zoom
+    /// The card the session grows out of.
+    @State private var origin = "today"
 
     /// A choice made today with the arrows ("I skipped A1, go back to it").
     @AppStorage("workout.pick." + DayId.today) private var pick = -1
-    @State private var waveSets = SetWave.sets()
 
-    private var currentIndex: Int {
-        WorkoutPlan.current(logs: logs.map { (day: $0.day, exercise: $0.exercise) }, pick: pick >= 0 ? pick : nil)
+    private static var latest: FetchDescriptor<SetLog> {
+        var d = FetchDescriptor<SetLog>(sortBy: [SortDescriptor(\SetLog.createdAt, order: .reverse)])
+        d.fetchLimit = 400
+        return d
     }
-    /// Today's session in sequence: after the last one done, so a skipped workout is not lost.
-    private var nextDay: WorkoutDay {
-        WorkoutPlan.days.isEmpty ? WorkoutPlan.nomoredietDays[0] : WorkoutPlan.days[currentIndex]
+
+    enum Tool: String, Identifiable {
+        case tell, ask, edit, history, timer
+        var id: String { rawValue }
     }
-    private var isToday: Bool { true }
 
     var body: some View {
+        let days = WorkoutPlan.days
+        let index = WorkoutPlan.current(logs: logs.map { (day: $0.day, exercise: $0.exercise) }, pick: pick >= 0 ? pick : nil)
+        let next = days.indices.contains(index) ? days[index] : WorkoutPlan.nomoredietDays[0]
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 16) {
                     if timer.isRunning { RestTimerBanner(timer: timer) }
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(WorkoutPlan.name).font(.title2.bold())
-                        Text("Questa settimana: jump set A da \(SetWave.sets()) serie · gli altri 2 o 3 da 12–15 con dropset")
-                            .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    todayCard(next, index: index, count: days.count)
                     LevelStrip()
-                    todayCard
-                    SayWorkoutCard()
-                    PlanChatCard()
-                    planSourceCard
-                    ForEach(WorkoutPlan.days) { day in
-                        NavigationLink(value: day) {
-                            DayCard(day: day, next: day == nextDay, today: isToday && day == nextDay, done: doneSets(day))
-                        }
-                        .buttonStyle(.plain)
+                    JumpSetHint()
+                    tools
+                    Text("Tutta la scheda").font(.bigTitle).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                    ForEach(days) { day in
+                        Button { origin = day.id; path = [day] } label: { DayCard(day: day, next: day == next, done: doneSets(day)) }
+                            .buttonStyle(PressStyle())
+                            .matchedTransitionSource(id: day.id, in: zoom)
+                            .settles()
                     }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)
             }
-            .background(AppBackground())
+            .background(AppBackground(heat: 0.35))
             .navigationTitle("Allenamento")
-            .navigationDestination(for: WorkoutDay.self) { WorkoutDayView(day: $0) }
-            .onAppear { plan.migrateToSinglePlan(); openIfAsked() }
+            .navigationDestination(for: WorkoutDay.self) { day in
+                WorkoutDayView(day: day).navigationTransition(.zoom(sourceID: origin, in: zoom))
+            }
+            .onAppear { plan.migrateToSinglePlan(); openIfAsked(next) }
             .task { await ExerciseCatalog.shared.loadIfNeeded() }
-            .onChange(of: app.openWorkout) { _, _ in openIfAsked() }
-            .sheet(isPresented: $showTimer) { TimerSheet().presentationDetents([.medium]) }
-            .sheet(isPresented: $showHistory) { SetHistoryView() }
-            .sheet(isPresented: $showBuilder) { PlanBuilderView() }
+            .onChange(of: app.openWorkout) { _, _ in openIfAsked(next) }
+            .sheet(item: $tool) { tool in
+                switch tool {
+                case .timer: TimerSheet().presentationDetents([.medium, .large])
+                case .history: SetHistoryView()
+                case .edit: PlanBuilderView()
+                case .tell: ToolSheet(title: "Racconta l'allenamento") { SayWorkoutCard() }
+                case .ask: ToolSheet(title: "Cambia la scheda") { PlanChatCard() }
+                }
+            }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { showTimer = true } label: { Image(systemName: "timer") }.accessibilityLabel("Timer")
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { showHistory = true } label: { Image(systemName: "clock.arrow.circlepath") }.accessibilityLabel("Storico serie: modifica o elimina")
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     ShareLink(item: WorkoutPlan.text, subject: Text("Scheda Tempra"), preview: SharePreview(WorkoutPlan.name)) {
                         Image(systemName: "square.and.arrow.up")
@@ -80,109 +78,77 @@ struct WorkoutTab: View {
         }
     }
 
-    /// Today's workout, with arrows to go back to a skipped one (or forward).
-    private var todayCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Oggi tocca").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            HStack(spacing: 12) {
-                Button { choose(currentIndex - 1) } label: { Image(systemName: "chevron.left.circle.fill").font(.title) }
-                    .accessibilityLabel("Allenamento precedente")
-                    .accessibilityIdentifier("workout-prev")
-                VStack(spacing: 2) {
-                    Text(nextDay.name).font(.title3.bold())
-                    Text(nextDay.focus).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+    /// Today's workout: what it trains, its jump sets and one big button. The arrows go back to a skipped one.
+    private func todayCard(_ day: WorkoutDay, index: Int, count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(day.name).font(.display(30)).lineLimit(2).minimumScaleFactor(0.7)
+                    Text(day.focus).font(.subheadline).foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity)
-                Button { choose(currentIndex + 1) } label: { Image(systemName: "chevron.right.circle.fill").font(.title) }
-                    .accessibilityLabel("Allenamento successivo")
-                    .accessibilityIdentifier("workout-next")
+                Spacer(minLength: 8)
+                HStack(spacing: 6) {
+                    arrow("chevron.left", "Allenamento precedente", "workout-prev") { choose(index - 1, count) }
+                    arrow("chevron.right", "Allenamento successivo", "workout-next") { choose(index + 1, count) }
+                }
             }
-            .foregroundStyle(Theme.accent)
-            HStack {
-                if pick >= 0 {
-                    Button("Torna al suggerito") { pick = -1 }.glassButton().controlSize(.small)
-                }
-                Spacer()
-                Button { path = [nextDay] } label: { Label("Inizia", systemImage: "play.fill") }
-                    .glassProminentButton()
-                    .accessibilityIdentifier("workout-start")
+            WaveRow()
+            JumpSetList(day: day)
+            Button { origin = "today"; path = [day] } label: { Label("Inizia", systemImage: "play.fill").frame(maxWidth: .infinity) }
+                .glassProminentButton()
+                .accessibilityIdentifier("workout-start")
+            if pick >= 0 {
+                Button("Torna a quello consigliato") { pick = -1 }.font(.footnote.weight(.semibold)).frame(maxWidth: .infinity)
             }
         }
-        .padding(14)
+        .padding(18)
         .glassCard(18, hero: true)
+        .matchedTransitionSource(id: "today", in: zoom)
+        .animation(.snappy(duration: 0.25), value: day)
     }
 
-    private func choose(_ index: Int) {
-        let n = max(WorkoutPlan.days.count, 1)
+    private func arrow(_ icon: String, _ label: String, _ id: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.subheadline.weight(.bold)).frame(width: 40, height: 40).background(Theme.background, in: Circle())
+        }
+        .buttonStyle(PressStyle()).foregroundStyle(Theme.accent)
+        .accessibilityLabel(label).accessibilityIdentifier(id)
+    }
+
+    private func choose(_ index: Int, _ count: Int) {
+        let n = max(count, 1)
         pick = ((index % n) + n) % n
+        UISelectionFeedbackGenerator().selectionChanged()
     }
 
-    /// 3 → 4 → 5 sets, then more weight and back to 3.
-    private var waveCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Serie per esercizio questa settimana").font(.subheadline.weight(.semibold))
-            Picker("Serie", selection: $waveSets) {
-                Text("3 serie").tag(3)
-                Text("4 serie").tag(4)
-                Text("5 serie").tag(5)
-            }
-            .pickerStyle(.segmented)
-            .onChange(of: waveSets) { _, sets in SetWave.setThisWeek(sets: sets) }
-            Text("Vale per i primi due esercizi di ogni seduta (6–10 ripetizioni): ogni settimana una serie in più, 3, poi 4, poi 5. Dopo la settimana da 5 aumenti i kg e ricominci da 3. Gli altri esercizi restano al massimo 3 serie da 15. Cambia da solo ogni lunedì.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    private var tools: some View {
+        VStack(spacing: 0) {
+            toolRow(.tell, "Racconta l'allenamento", "Scrivi o detta le serie fatte", "text.bubble")
+            Divider().padding(.leading, 60)
+            toolRow(.ask, "Cambia la scheda", "Chiedilo all'AI con parole tue", "sparkles")
+            Divider().padding(.leading, 60)
+            toolRow(.edit, "Modifica a mano", "Giorni, esercizi, serie e recupero", "slider.horizontal.3")
+            Divider().padding(.leading, 60)
+            toolRow(.history, "Storico", "Correggi o elimina una serie", "clock.arrow.circlepath")
+            Divider().padding(.leading, 60)
+            toolRow(.timer, "Timer", "Recupero libero", "timer")
         }
-        .padding(14)
+        .padding(.vertical, 4)
         .glassCard(18)
     }
 
-    /// What the automatic progression will do next time, from the sets logged so far.
-    private var autoCard: some View {
-        let summary = AutoProgress.summary(days: WorkoutPlan.days,
-                                           logs: logs.map { (day: $0.day, exercise: $0.exercise, kg: $0.kg, reps: $0.reps) })
-        return VStack(alignment: .leading, spacing: 8) {
-            Label("La scheda si aggiorna da sola", systemImage: "wand.and.stars").font(.subheadline.weight(.semibold))
-            if summary.tracked == 0 {
-                Text("Segna le serie del primo allenamento: dalla volta dopo trovi già scritti carico e ripetizioni da fare.")
-                    .font(.caption).foregroundStyle(.secondary)
-            } else {
-                if !summary.up.isEmpty {
-                    Label("Sale il carico: " + summary.up.joined(separator: ", "), systemImage: "arrow.up.circle.fill")
-                        .font(.caption).foregroundStyle(Theme.accent)
-                }
-                if !summary.stuck.isEmpty {
-                    Label("Fermi da 3 sedute (ripartenza più leggera): " + summary.stuck.joined(separator: ", "), systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption).foregroundStyle(.orange)
-                }
-                if summary.up.isEmpty && summary.stuck.isEmpty {
-                    Text("Per ora stesso carico e una ripetizione in più per serie: quando tutte le serie arrivano al massimo, sale il carico.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .glassCard(18)
-    }
-
-    private var planSourceCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button { showBuilder = true } label: {
-                Label("Modifica la scheda a mano", systemImage: "slider.horizontal.3")
-                    .frame(maxWidth: .infinity)
-            }
-            .glassButton()
-            .accessibilityIdentifier("plan-builder")
-        }
-        .padding(14)
-        .glassCard(18)
+    private func toolRow(_ id: Tool, _ title: String, _ subtitle: String, _ icon: String) -> some View {
+        Button { tool = id } label: { MenuRow(title: title, subtitle: subtitle, icon: icon) }
+            .buttonStyle(PressStyle())
+            .accessibilityIdentifier(id == .edit ? "plan-builder" : "workout-\(id.rawValue)")
     }
 
     /// Arriving at the gym (or a Siri request) opens today's session directly.
-    private func openIfAsked() {
+    private func openIfAsked(_ day: WorkoutDay) {
         guard app.openWorkout else { return }
         app.openWorkout = false
-        path = [nextDay]
+        origin = "today"
+        path = [day]
     }
 
     private func doneSets(_ day: WorkoutDay) -> Int {
@@ -191,158 +157,214 @@ struct WorkoutTab: View {
     }
 }
 
-struct DayCard: View {
-    var day: WorkoutDay
-    var next: Bool
-    var today = false
-    var done: Int
+/// Icon, title and one line of explanation: the row used by every menu of the app.
+struct MenuRow: View {
+    var title: String
+    var subtitle = ""
+    var icon: String
+    var badge = ""
 
     var body: some View {
         HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(day.name).font(.headline).lineLimit(1)
-                    if next {
-                        Text(today ? "OGGI" : "PROSSIMO").font(.caption2.bold()).lineLimit(1).fixedSize()
-                            .padding(.horizontal, 6).padding(.vertical, 2).background(Theme.accent, in: Capsule()).foregroundStyle(.white)
-                    }
-                }
-                Text(day.focus).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                let total = WorkoutPlan.totalSets(day, phase: Progression.phase())
-                Text(done > 0 ? "Oggi: \(done) di \(total) serie" : "\(day.blocks.count) jump set · \(total) serie").font(.caption).foregroundStyle(.secondary)
+            Image(systemName: icon).font(.body.weight(.medium)).foregroundStyle(Theme.accent).frame(width: 32)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
             }
-            Spacer(minLength: 4)
-            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 6)
+            if !badge.isEmpty { Text(badge).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
         }
-        .padding(14)
-        .glassCard(18)
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(next ? Theme.accent : .clear, lineWidth: 2))
+        .padding(.horizontal, 14).padding(.vertical, 11)
     }
 }
 
+/// A card on its own page.
+struct ToolSheet<Content: View>: View {
+    var title: String
+    @ViewBuilder var content: Content
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView { content.padding(16) }
+                .background(AppBackground(heat: 0.35))
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fine") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// Where the 3 → 4 → 5 wave of jump set A is this week.
+struct WaveRow: View {
+    var body: some View {
+        let now = SetWave.sets()
+        HStack(spacing: 8) {
+            ForEach(3...5, id: \.self) { n in
+                Text("\(n)").font(.subheadline.weight(.heavy).width(.expanded))
+                    .foregroundStyle(n == now ? Color.white : Color.secondary)
+                    .frame(width: 34, height: 28)
+                    .background(n == now ? AnyShapeStyle(Theme.action) : AnyShapeStyle(Theme.background), in: Capsule())
+            }
+            Text("serie nel jump set A, questa settimana").font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Questa settimana il jump set A fa \(now) serie")
+    }
+}
+
+struct DayCard: View {
+    var day: WorkoutDay
+    var next: Bool
+    var done: Int
+
+    var body: some View {
+        let total = WorkoutPlan.totalSets(day, phase: Progression.phase())
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(day.name).font(.cardTitle)
+                    Text(day.focus).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 6)
+                Text(done > 0 ? "\(done) di \(total)" : next ? "Oggi" : "\(total) serie")
+                    .font(.caption.weight(.semibold)).foregroundStyle(next || done > 0 ? Theme.accent : Color.secondary)
+            }
+            JumpSetList(day: day, compact: true)
+        }
+        .padding(16)
+        .glassCard(18)
+    }
+}
+
+/// Every set ever logged, read once per session and only when a load has to be worked out.
+final class SetHistory {
+    private var logs: [SetLog]?
+    func all(_ context: ModelContext) -> [SetLog] {
+        if let logs { return logs }
+        let read = (try? context.fetch(FetchDescriptor<SetLog>(sortBy: [SortDescriptor(\SetLog.createdAt)]))) ?? []
+        logs = read
+        return read
+    }
+}
+
+/// The session: one jump set open at a time, the next one opens by itself.
 struct WorkoutDayView: View {
     var day: WorkoutDay
-    @StateObject private var timer = RestTimer.shared
-    @Query private var logs: [SetLog]
-    @State private var showTimer = false
+    @ObservedObject private var timer = RestTimer.shared
+    @Query(Self.today) private var logs: [SetLog]
     @State private var finished = false
     @State private var celebrated = false
-
-    /// Sets done today for this day's exercises, and how many the day asks for.
-    private var progress: (done: Int, total: Int, kg: Double) {
-        let names = WorkoutPlan.names(day, on: DayId.today)
-        let today = logs.filter { $0.day == DayId.today && names.contains($0.exercise) }
-        return (today.count, WorkoutPlan.totalSets(day, phase: Progression.phase()), today.reduce(0) { $0 + $1.kg * Double($1.reps) })
-    }
+    @State private var open: String?
+    @State private var history = SetHistory()
+    @State private var tool: Tool?
     /// Bumped when an exercise is swapped, to redraw the cards.
     @State private var swaps = 0
     @State private var busy = Equipment.busyNow
     @State private var adaptMessage: String?
-    @State private var editingPlan = false
     @ObservedObject private var auto = AutoSets.shared
     @Environment(\.modelContext) private var context
 
-    /// Mark what is busy in the gym; one tap swaps today's exercises that need it.
-    private var equipmentCard: some View {
-        DisclosureGroup(busy.isEmpty ? "Attrezzi occupati? Segnali qui" : "Attrezzi occupati: \(busy.count)") {
-          VStack(alignment: .leading, spacing: 10) {
-            EquipmentChips(busy: $busy)
-            if !busy.isEmpty {
-                Button {
-                    let n = ExerciseSwaps.adapt(day, busy: busy)
-                    adaptMessage = n == 0 ? "Gli esercizi di oggi usano già attrezzi liberi." : "Cambiati \(n) esercizi per oggi con alternative libere."
-                    swaps += 1
-                } label: {
-                    Label("Adatta la scheda di oggi", systemImage: "wand.and.stars").frame(maxWidth: .infinity)
-                }
-                .glassProminentButton()
-                .accessibilityIdentifier("equip-adapt")
-            }
-            if let adaptMessage { Text(adaptMessage).font(.caption).foregroundStyle(.secondary) }
-          }
-          .padding(.top, 8)
+    enum Tool: String, Identifiable {
+        case busy, tell, edit, timer
+        var id: String { rawValue }
+    }
+
+    private static var today: FetchDescriptor<SetLog> {
+        let day = DayId.today
+        return FetchDescriptor<SetLog>(predicate: #Predicate { $0.day == day }, sortBy: [SortDescriptor(\SetLog.createdAt)])
+    }
+
+    /// Sets done today for this day's exercises, and how many the day asks for.
+    private var progress: (done: Int, total: Int, kg: Double) {
+        let names = WorkoutPlan.names(day, on: DayId.today)
+        let mine = logs.filter { names.contains($0.exercise) }
+        return (mine.count, WorkoutPlan.totalSets(day, phase: Progression.phase()), mine.reduce(0) { $0 + $1.kg * Double($1.reps) })
+    }
+
+    private func isDone(_ index: Int, phase: Progression.Phase) -> Bool {
+        let block = day.blocks[index]
+        let adjust = SessionRules.adjustment(day: day.name, block: block.label)
+        return block.exercises.allSatisfy { e in
+            let today = ExerciseSwaps.resolved(SessionRules.apply(e, block: index, phase: phase, adjust: adjust))
+            return logs.filter { $0.exercise == today.name }.count >= today.sets
         }
-        .font(.subheadline.weight(.semibold))
-        .padding(14)
-        .glassCard(18)
-        .onChange(of: busy) { _, _ in swaps += 1; adaptMessage = nil }
+    }
+
+    private func firstOpen(_ phase: Progression.Phase) -> String? {
+        day.blocks.indices.first { !isDone($0, phase: phase) }.map { day.blocks[$0].label }
     }
 
     var body: some View {
-        let phase = Progression.phase()
-        ScrollView {
-            VStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(day.focus).font(.headline)
-                    if PlanStore.shared.isCustom {
-                        Text("Progressione automatica").font(.subheadline).foregroundStyle(Theme.accent)
-                        Text("Carico e ripetizioni di oggi sono già scritti in ogni esercizio, calcolati dall'ultima volta.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        Text(phase == .deload ? Progression.title(phase) : SetWave.title).font(.subheadline).foregroundStyle(Theme.accent)
-                        Text("Primi due esercizi: 3, poi 4, poi 5 serie da 6–10 ripetizioni. Gli altri: al massimo 3 serie da 15. Dropset solo dove c'è 🔻.")
-                            .font(.caption).foregroundStyle(.secondary)
+        let phase = Progression.phase(), now = progress
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 14) {
+                    header(now)
+                    AutoSetsCard(auto: auto)
+                    ForEach(Array(day.blocks.enumerated()), id: \.element.id) { i, block in
+                        SessionBlockCard(block: block, index: i, dayName: day.name, phase: phase, logs: logs, history: history, open: open == block.label,
+                                         toggle: { withAnimation(.snappy(duration: 0.3)) { open = open == block.label ? nil : block.label } },
+                                         swapped: { swaps += 1 })
+                            .id(block.label)
                     }
+                    tools
+                    Button {
+                        auto.end()
+                        timer.stop()
+                        Supplements.workoutFinished()
+                        finished = true
+                    } label: { Text("Termina allenamento").frame(maxWidth: .infinity) }
+                        .glassButton()
+                        .accessibilityIdentifier("workout-finish")
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                AutoSetsCard(auto: auto)
-                equipmentCard
-                SayWorkoutCard()
-                ForEach(Array(day.blocks.enumerated()), id: \.element.id) { i, block in
-                    SessionBlockCard(block: block, index: i, dayName: day.name, phase: phase) { swaps += 1 }
-                        .id("\(block.label)-\(swaps)")
-                }
-                Button { editingPlan = true } label: {
-                    Label("Aggiungi o togli esercizi", systemImage: "plus.square.on.square").frame(maxWidth: .infinity)
-                }
-                .glassButton()
-                .accessibilityIdentifier("plan-edit-day")
-                Text("\(progress.done) di \(progress.total) serie fatte")
-                    .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                Button {
-                    auto.end()
-                    timer.stop()
-                    Supplements.workoutFinished()
-                    finished = true
-                } label: {
-                    Label("Termina allenamento", systemImage: "flag.checkered").frame(maxWidth: .infinity).padding(.vertical, 6)
-                }
-                .glassProminentButton()
-                .accessibilityIdentifier("workout-finish")
+                .padding(.horizontal, 16)
+                .padding(.bottom, 32)
+                .id(swaps)
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 32)
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: now.done) { old, done in
+                guard done > old, let current = open, let i = day.blocks.firstIndex(where: { $0.label == current }), isDone(i, phase: phase) else { return }
+                // this jump set is over: open the next one and bring it up
+                withAnimation(.snappy(duration: 0.35)) { open = firstOpen(phase) }
+                if let next = open { withAnimation(.snappy(duration: 0.45).delay(0.1)) { proxy.scrollTo(next, anchor: .top) } }
+            }
         }
-        .background(AppBackground())
-        // the running timer stays visible at the top while scrolling
-        .safeAreaInset(edge: .top) {
+        .background(AppBackground(heat: Double(now.done) / Double(max(now.total, 1))))
+        // the running timer stays under the thumb while scrolling
+        .safeAreaInset(edge: .bottom) {
             if timer.isRunning {
-                RestTimerBanner(timer: timer)
-                    .glassCard(18)
-                    .padding(.horizontal, 16).padding(.bottom, 6)
+                RestTimerBanner(timer: timer).padding(.horizontal, 16).padding(.bottom, 6)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.snappy, value: timer.isRunning)
         .navigationTitle(day.name)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { showTimer = true } label: { Image(systemName: "timer") }.accessibilityLabel("Timer")
+        .sheet(item: $tool) { tool in
+            switch tool {
+            case .timer: TimerSheet().presentationDetents([.medium, .large])
+            case .edit: PlanBuilderView()
+            case .tell: ToolSheet(title: "Racconta l'allenamento") { SayWorkoutCard() }
+            case .busy: ToolSheet(title: "Attrezzi occupati") { equipment }
             }
         }
-        .sheet(isPresented: $showTimer) { TimerSheet().presentationDetents([.medium]) }
-        .sheet(isPresented: $editingPlan) { PlanBuilderView() }
         // with a ring or the iPhone chosen in Profilo, opening the session is enough to start counting
-        .onAppear { if progress.done < progress.total { auto.begin(day, phase: phase, context: context, sources: AutoSets.chosenSources()) } }
+        .onAppear {
+            if open == nil { open = firstOpen(phase) }
+            if now.done < now.total { auto.begin(day, phase: phase, context: context, sources: AutoSets.chosenSources()) }
+        }
         .onChange(of: swaps) { _, _ in auto.update(day, phase: phase) }
         .sheet(isPresented: $finished) {
-            FinishedView(sets: progress.done, kg: progress.kg)
+            FinishedView(sets: now.done, kg: now.kg)
                 .presentationDetents([.large])
         }
         // the last set of the day: congratulations without having to tap "Termina"
-        .onChange(of: progress.done) { _, done in
-            guard done >= progress.total, progress.total > 0, !celebrated else { return }
+        .onChange(of: now.done) { _, done in
+            guard done >= now.total, now.total > 0, !celebrated else { return }
             celebrated = true
             auto.end()
             timer.stop()
@@ -350,265 +372,129 @@ struct WorkoutDayView: View {
             finished = true
         }
     }
+
+    private func header(_ progress: (done: Int, total: Int, kg: Double)) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(progress.done)").font(.display(34)).monospacedDigit().contentTransition(.numericText(value: Double(progress.done)))
+                Text("di \(progress.total) serie").font(.subheadline).foregroundStyle(.secondary)
+                Spacer()
+                if progress.kg > 0 { Text("\(progress.kg.it()) kg sollevati").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary) }
+            }
+            HeatBar(value: Double(progress.done) / Double(max(progress.total, 1)))
+        }
+        .padding(.horizontal, 4).padding(.top, 4)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var tools: some View {
+        VStack(spacing: 0) {
+            toolRow(.busy, "Un attrezzo è occupato?", "Cambio io gli esercizi di oggi", "exclamationmark.triangle")
+            Divider().padding(.leading, 60)
+            toolRow(.tell, "Racconta l'allenamento", "Scrivi o detta le serie fatte", "text.bubble")
+            Divider().padding(.leading, 60)
+            toolRow(.edit, "Aggiungi o togli esercizi", "", "plus.square.on.square")
+            Divider().padding(.leading, 60)
+            toolRow(.timer, "Timer", "", "timer")
+        }
+        .padding(.vertical, 4)
+        .glassCard(18)
+    }
+
+    private func toolRow(_ id: Tool, _ title: String, _ subtitle: String, _ icon: String) -> some View {
+        Button { tool = id } label: { MenuRow(title: title, subtitle: subtitle, icon: icon) }
+            .buttonStyle(PressStyle())
+            .accessibilityIdentifier(id == .edit ? "plan-edit-day" : "session-\(id.rawValue)")
+    }
+
+    /// Mark what is busy in the gym; one tap swaps today's exercises that need it.
+    private var equipment: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Tocca quello che non puoi usare adesso.").font(.subheadline).foregroundStyle(.secondary)
+            EquipmentChips(busy: $busy)
+            Button {
+                let n = ExerciseSwaps.adapt(day, busy: busy)
+                adaptMessage = n == 0 ? "Gli esercizi di oggi usano già attrezzi liberi." : "Ho cambiato \(n) esercizi, solo per oggi."
+                swaps += 1
+            } label: { Text("Cambia gli esercizi di oggi").frame(maxWidth: .infinity) }
+                .glassProminentButton()
+                .disabled(busy.isEmpty)
+                .accessibilityIdentifier("equip-adapt")
+            if let adaptMessage { Text(adaptMessage).font(.footnote).foregroundStyle(.secondary) }
+        }
+        .padding(16)
+        .glassCard(18)
+        .onChange(of: busy) { _, _ in adaptMessage = nil }
+    }
 }
 
-/// "Bravo, ce l'hai fatta": shown (and said aloud) when the last set is logged or the workout is ended.
+/// A bar that takes the temper colours as it fills.
+struct HeatBar: View {
+    var value: Double
+    var height: CGFloat = 10
+
+    var body: some View {
+        Capsule().fill(Color.primary.opacity(0.1))
+            .overlay {
+                GeometryReader { g in
+                    // the colours belong to the whole length: the bar uncovers them
+                    Theme.bar.mask(alignment: .leading) { Capsule().frame(width: max(0, g.size.width * min(max(value, 0), 1))) }
+                }
+            }
+            .frame(height: height)
+            .animation(.spring(response: 0.5, dampingFraction: 0.8), value: value)
+            .accessibilityHidden(true)
+    }
+}
+
+/// "Bravo, ce l'hai fatta": shown when the last set is logged or the workout is ended.
 struct FinishedView: View {
     var sets: Int
     var kg: Double
     @Environment(\.dismiss) private var dismiss
-
-    private var message: String { "Bravo, ce l'hai fatta! Hai finito l'allenamento." }
+    @State private var progress = 0.0
+    @State private var landed = false
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
-                Text("🏆").font(.system(size: 64))
-                Text("Bravo, ce l'hai fatta!").font(.largeTitle.bold()).multilineTextAlignment(.center)
-                Text("\(sets) serie · \(kg.it()) kg sollevati in totale").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            VStack(spacing: 20) {
+                ZStack {
+                    HeatGauge(progress: progress, width: 22)
+                    VStack(spacing: 0) {
+                        Text(landed ? kg.it() : "0").font(.display(46)).monospacedDigit().contentTransition(.numericText(value: landed ? kg : 0))
+                            .lineLimit(1).minimumScaleFactor(0.5)
+                        Text("kg sollevati").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 36)
+                }
+                .frame(width: 230, height: 230)
+                .padding(.top, 12)
+                VStack(spacing: 6) {
+                    Text("Bravo, ce l'hai fatta!").font(.display(28)).multilineTextAlignment(.center)
+                    Text("\(sets) serie completate").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                }
                 if !Supplements.creatineTakenToday {
-                    Label("Ricordati la creatina: 5 g adesso.", systemImage: "pills.fill").font(.subheadline).foregroundStyle(.orange)
+                    Label("Ricordati la creatina: 5 g adesso.", systemImage: "pills.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.bronze)
                 }
                 SetsToCheck(day: DayId.today)
                 // two taps now are what the coach reads at the end of the cycle
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Come stai oggi?").font(.headline)
+                    Text("Come stai oggi?").font(.cardTitle)
                     CheckInView()
                 }
-                .padding(14)
+                .padding(16)
                 .glassCard(18)
-                Button("Fine") { dismiss() }.glassProminentButton().padding(.top, 6)
+                Button { dismiss() } label: { Text("Fine").frame(maxWidth: .infinity) }.glassProminentButton()
                     .accessibilityIdentifier("workout-finished-close")
             }
-            .padding(24)
+            .padding(20)
         }
+        .background(AppBackground(heat: progress))
         .onAppear {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
-            CoachVoice.shared.speak(message)
+            progress = 1
+            withAnimation(.spring(response: 0.9, dampingFraction: 0.9).delay(0.25)) { landed = true }
         }
-    }
-}
-
-struct ExerciseCard: View {
-    var label: String
-    /// The plan exercise; `exercise` is what is done today (progression and swap applied).
-    var original: Exercise
-    var exercise: Exercise
-    var rest: Int
-    var next: Exercise
-    var note: String?
-    var swapped: () -> Void = {}
-    @Environment(\.modelContext) private var context
-    @Query private var allLogs: [SetLog]
-    @StateObject private var timer = RestTimer.shared
-    @State private var reps = ""
-    @State private var kg = ""
-    @State private var rir = 2
-    @State private var countingReps = false
-    @State private var choosingSwap = false
-    @State private var countingWithSensors = false
-    @State private var editing: SetLog?
-    @State private var deleting: SetLog?
-    @AppStorage("rest.extra") private var restExtra = 0
-    @ObservedObject private var catalog = ExerciseCatalog.shared
-
-    private var logs: [SetLog] { allLogs.filter { $0.exercise == exercise.name }.sorted { $0.createdAt < $1.createdAt } }
-    private var today: [SetLog] { logs.filter { $0.day == DayId.today } }
-    private var lastSession: [SetLog] {
-        guard let lastDay = logs.last(where: { $0.day != DayId.today })?.day else { return [] }
-        return logs.filter { $0.day == lastDay }
-    }
-
-    /// The illustrated animation from the exercise catalog when there is one, else the stick figure.
-    @ViewBuilder private var exerciseFigure: some View {
-        if let item = catalog.item(named: exercise.name) {
-            CatalogFigure(id: item.id, pattern: exercise.pattern, size: 96)
-        } else {
-            MovementFigure(pattern: exercise.pattern, size: 96)
-        }
-    }
-
-    /// Set wave: same load while the sets go 3 → 4 → 5, more weight when a new wave starts at 3 sets.
-    /// The user's own plan: today's load and reps from the sessions done so far.
-    private var autoTarget: AutoProgress.Target? {
-        guard PlanStore.shared.isCustom else { return nil }
-        return AutoProgress.target(exercise, history: AutoProgress.sessions(logs.map { (day: $0.day, kg: $0.kg, reps: $0.reps) }))
-    }
-
-    private var suggestion: String? {
-        if let autoTarget { return autoTarget.message }
-        guard let lastDay = lastSession.first?.day else { return nil }
-        let best = lastSession.map(\.kg).max() ?? 0
-        return SetWave.advice(lastBest: best, lastDay: lastDay)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
-                exerciseFigure
-                    .background(Theme.background, in: RoundedRectangle(cornerRadius: 14))
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("\(label) · \(exercise.name)").font(.headline).foregroundStyle(.primary)
-                        Image(systemName: "arrow.triangle.2.circlepath").font(.caption).foregroundStyle(Theme.accent)
-                    }
-                    if exercise.name != original.name {
-                        Text("al posto di \(original.name)").font(.caption2).foregroundStyle(.secondary)
-                    }
-                    Text("\(exercise.sets) × \(exercise.reps) · RIR \(exercise.rir)").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.accent)
-                    if let dropset = exercise.dropset {
-                        Text("🔻 \(dropset) ultima serie").font(.caption.weight(.semibold)).foregroundStyle(.red)
-                    }
-                    Text(exercise.cue).font(.caption)
-                    if !exercise.stretch.isEmpty {
-                        Label(exercise.stretch, systemImage: "arrow.left.and.right").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            // tap the exercise to change it on the spot
-            .contentShape(Rectangle())
-            .onTapGesture { choosingSwap = true }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint("Tocca per cambiare esercizio")
-            .accessibilityIdentifier("exercise-\(label)")
-            HStack(spacing: 8) {
-                Button { choosingSwap = true } label: { Label("Cambia esercizio", systemImage: "arrow.triangle.2.circlepath") }
-                    .glassButton().controlSize(.small)
-                if exercise.name != original.name {
-                    Button("Ripristina") { ExerciseSwaps.set(nil, for: original.name, always: true); swapped() }
-                        .glassButton().controlSize(.small)
-                }
-            }
-            if !Equipment.isFree(exercise.name, busy: Equipment.busyNow) {
-                Label("Attrezzo occupato: tocca Cambia esercizio", systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption.weight(.semibold)).foregroundStyle(.orange)
-            }
-            if let note { Label(note, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-            if let suggestion {
-                Label(suggestion, systemImage: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            ForEach(today) { set in
-                HStack(alignment: .firstTextBaseline) {
-                    Button { editing = set } label: {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("Serie \(set.index)").font(.subheadline).fixedSize()
-                            Spacer(minLength: 8)
-                            Text("\(set.kg.it(1)) kg × \(set.reps)\(set.partials > 0 ? " + \(set.partials) parz." : "") · RIR \(set.rir)")
-                                .font(.subheadline.monospacedDigit()).multilineTextAlignment(.trailing)
-                            Image(systemName: "pencil").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Tocca per correggere")
-                    Button(role: .destructive) { deleting = set } label: {
-                        Image(systemName: "trash").foregroundStyle(.red)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Elimina la serie \(set.index)")
-                }
-            }
-            if today.count < exercise.sets + 2 {
-                // two rows, so nothing overlaps on narrow screens
-                HStack(spacing: 8) {
-                    TextField("kg", text: $kg).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
-                    TextField("ripetizioni", text: $reps).keyboardType(.numberPad).textFieldStyle(.roundedBorder)
-                    Menu {
-                        Picker("RIR", selection: $rir) { ForEach(0..<5) { Text("RIR \($0)").tag($0) } }
-                    } label: {
-                        Text("RIR \(rir)").font(.subheadline.monospacedDigit()).fixedSize()
-                            .padding(.horizontal, 10).padding(.vertical, 7)
-                            .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-                    }
-                }
-                HStack(spacing: 8) {
-                    Menu {
-                        if RepCounterView.supports(exercise.pattern) {
-                            Button { countingReps = true } label: { Label("Con la fotocamera", systemImage: "camera.viewfinder") }
-                        }
-                        Button { countingWithSensors = true } label: { Label("Con i sensori dell'iPhone", systemImage: "iphone.radiowaves.left.and.right") }
-                    } label: {
-                        Label("Conta", systemImage: "figure.strengthtraining.traditional")
-                            .padding(.horizontal, 12).padding(.vertical, 7)
-                            .background(Theme.accent.opacity(0.18), in: Capsule())
-                    }
-                    .accessibilityLabel("Conta le ripetizioni")
-                    .accessibilityIdentifier("count-reps-\(label)")
-                    Button { logSet(partials: 0) } label: {
-                        Label("Serie \(today.count + 1) fatta", systemImage: "checkmark").frame(maxWidth: .infinity)
-                    }
-                    .glassProminentButton().disabled(Int(reps) == nil)
-                }
-            }
-        }
-        .padding(14)
-        .glassCard(18)
-        .onAppear {
-            if let target = autoTarget, target.kind != .first {
-                if target.kg > 0 { kg = target.kg.it(1) }
-                if reps.isEmpty { reps = "\(target.reps)" }
-            } else if let last = lastSession.last ?? logs.last { kg = last.kg.it(1) }
-        }
-        .sheet(item: $editing) { set in SetEditSheet(set: set).presentationDetents([.medium]) }
-        .confirmationDialog("Eliminare questa serie?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
-            Button("Elimina", role: .destructive) {
-                if let set = deleting { context.delete(set); renumber() }
-                deleting = nil
-            }
-        }
-        .sheet(isPresented: $choosingSwap) {
-            SwapSheet(original: original, current: exercise) { option, always in
-                ExerciseSwaps.set(option, for: original.name, always: always)
-                choosingSwap = false
-                swapped()
-            }
-            .presentationDetents([.medium, .large])
-        }
-        .fullScreenCover(isPresented: $countingWithSensors) {
-            MotionRepCounterView(exercise: exercise.name, target: exercise.maxReps) { counted in
-                countingWithSensors = false
-                guard let counted, counted > 0 else { return }
-                reps = String(counted)
-                logSet(partials: 0)
-            }
-        }
-        .fullScreenCover(isPresented: $countingReps) {
-            RepCounterView(pattern: exercise.pattern, exercise: exercise.name, target: exercise.maxReps) { result in
-                countingReps = false
-                guard let result, let full = result["full"] as? Int else { return }
-                reps = String(full)
-                if let r = result["rir"] as? String, let value = Int(r.prefix(1)) { rir = value }
-                logSet(partials: result["partial"] as? Int ?? 0)
-            }
-            .ignoresSafeArea()
-        }
-    }
-
-    private func logSet(partials: Int) {
-        guard let r = Int(reps) else { return }
-        context.insert(SetLog(day: DayId.today, exercise: exercise.name, index: today.count + 1, reps: r,
-                              kg: kg.italianDouble ?? 0, rir: rir, partials: partials))
-        // the user's own plan keeps today's target ready for the next set
-        reps = autoTarget.flatMap { $0.kind == .first ? nil : "\($0.reps)" } ?? ""
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        Hero.award(.workout)
-        markTrainingDay()
-        Supplements.markTrained()
-        timer.start(seconds: max(15, rest + restExtra), next: "\(next.name)")
-    }
-
-    /// Keeps "Serie 1, 2, 3…" in order after a deletion.
-    private func renumber() {
-        for (i, set) in today.filter({ $0 != deleting }).enumerated() { set.index = i + 1 }
-    }
-
-    private func markTrainingDay() {
-        let today = DayId.today
-        let infos = (try? context.fetch(FetchDescriptor<DayInfo>(predicate: #Predicate { $0.day == today }))) ?? []
-        if let info = infos.first { info.kind = .training } else { context.insert(DayInfo(day: today, kind: .training)) }
     }
 }
 
@@ -617,12 +503,14 @@ final class RestTimer: ObservableObject {
     static let shared = RestTimer()
     @Published private(set) var end: Date?
     @Published private(set) var next = ""
+    private(set) var started = Date.now
     private var tick: Timer?
 
     var isRunning: Bool { end.map { $0 > .now } ?? false }
 
     func start(seconds: Int, next: String) {
         let end = Date.now.addingTimeInterval(TimeInterval(seconds))
+        started = .now
         self.end = end
         self.next = next
         LiveTimer.start(end: end, next: next)
@@ -666,30 +554,29 @@ struct RestTimerBanner: View {
     @ObservedObject var timer: RestTimer
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 12) {
-                if let end = timer.end, end > .now {
+        if let end = timer.end, end > .now {
+            VStack(spacing: 10) {
+                HStack(spacing: 14) {
                     Text(timerInterval: Date.now...end, countsDown: true)
-                        .font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
+                        .font(.display(34)).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.6)
+                        .frame(minWidth: 96, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Recupero").font(.caption).foregroundStyle(.secondary)
+                        Text(timer.next.isEmpty ? "Timer" : timer.next).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Button { timer.add(15) } label: { Text("+15") }.glassButton().controlSize(.small).accessibilityLabel("Aggiungi 15 secondi")
+                    Button { withAnimation(.snappy) { timer.stop() } } label: { Image(systemName: "forward.fill") }.glassButton().controlSize(.small)
+                        .accessibilityLabel("Salta il recupero")
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Recupero").font(.caption).foregroundStyle(.secondary)
-                    Text(timer.next.isEmpty ? "Timer" : "Poi: \(timer.next)").font(.subheadline.weight(.semibold)).lineLimit(2)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                // drawn by the system: no timer of ours redraws the screen
+                ProgressView(timerInterval: timer.started...end, countsDown: true, label: { EmptyView() }, currentValueLabel: { EmptyView() })
+                    .tint(Theme.straw)
             }
-            HStack(spacing: 8) {
-                Button("−15 s") { timer.add(-15) }.glassButton()
-                Button("+15 s") { timer.add(15) }.glassButton()
-                Spacer()
-                Button("Salta") { timer.stop() }.glassButton()
-            }
-            .controlSize(.small)
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .glassCard(22, hero: true)
         }
-        .padding(14)
-        .background(Theme.accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 18))
-        .transition(.move(edge: .top).combined(with: .opacity))
     }
 }
 
@@ -835,7 +722,7 @@ struct EquipmentChips: View {
                         .font(.subheadline)
                         .frame(maxWidth: .infinity, minHeight: 36)
                         .foregroundStyle(isBusy ? Color.orange : Color.primary)
-                        .background((isBusy ? Color.orange : Theme.accent).opacity(0.15), in: Capsule())
+                        .background(isBusy ? Color.orange.opacity(0.18) : Theme.background, in: Capsule())
                         .strikethrough(isBusy)
                 }
                 .buttonStyle(.plain)

@@ -30,7 +30,7 @@ app.update({
     "subtitle": "Diario alimentare, peso e allenamento",
     "localizedDescription": "Diario alimentare con riconoscimento dei pasti da foto, voce e testo, database di oltre 170.000 alimenti, peso, grafici e scheda di allenamento.",
     "iconURL": icon,
-    "tintColor": "4DB880",
+    "tintColor": "7A3FA6",
     "category": "lifestyle",
     "versions": [entry] + versions[:9],
     "appPermissions": {"entitlements": [], "privacy": {}},

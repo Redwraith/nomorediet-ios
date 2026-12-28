@@ -13,6 +13,8 @@ struct PiattoApp: App {
         #if DEBUG
         UITestSupport.apply()
         #endif
+        // wide, heavy large titles, like the figures of the app
+        UINavigationBar.appearance().largeTitleTextAttributes = [.font: UIFont.systemFont(ofSize: 32, weight: .heavy, width: .expanded)]
     }
 
     var body: some Scene {
@@ -23,8 +25,11 @@ struct PiattoApp: App {
                 .tint(Theme.accent)
                 .onOpenURL { DeepLink.handle($0) }
         }
-        .modelContainer(for: [FoodEntry.self, WeightEntry.self, SavedMeal.self, CustomFood.self, SetLog.self, DayInfo.self])
+        .modelContainer(AppData.container)
         .onChange(of: scenePhase) { _, phase in
+            #if DEBUG
+            if UITestSupport.demo { return }
+            #endif
             if phase == .active { Reminders.reschedule(); Supplements.reschedule() }
         }
     }
@@ -49,12 +54,12 @@ struct RootView: View {
                     CoachTab().tabItem { Label("Coach", systemImage: "sparkles").accessibilityIdentifier("tab-coach") }.tag(AppState.Tab.coach)
                     ProfileTab().tabItem { Label("Profilo", systemImage: "person.crop.circle").accessibilityIdentifier("tab-profilo") }.tag(AppState.Tab.profilo)
                 }
+                .tabBarShrinks()
             } else {
                 OnboardingView()
             }
         }
         .overlay(alignment: .top) { GameFXOverlay() }
-        .animation(.timingCurve(0.65, 0, 0.35, 1, duration: 0.3), value: app.tab)
         .safeAreaInset(edge: .top) {
             if updates.showBanner, let release = updates.available { UpdateBanner(release: release) }
         }
@@ -73,19 +78,25 @@ struct RootView: View {
                     Text("Può volerci qualche minuto se lo storico è lungo.").font(.footnote).foregroundStyle(.secondary)
                 }
                 .padding(24)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             }
         }
         .alert("Apple Salute", isPresented: Binding(get: { healthMessage != nil }, set: { if !$0 { healthMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(healthMessage ?? "") }
         .onAppear(perform: handlePending)
+        #if DEBUG
+        .onAppear { UITestSupport.openDemo(app, context: context) }
+        #endif
         .task { MealInbox.shared.watchNetwork() }
         .onReceive(NotificationCenter.default.publisher(for: .piattoPendingAction)) { _ in handlePending() }
         .onReceive(NotificationCenter.default.publisher(for: .piattoShowDebug)) { _ in app.sheet = .debug }
         .onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { _ in app.sheet = .debug }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
+            #if DEBUG
+            if UITestSupport.demo { return }
+            #endif
             if app.day != DayId.today && app.sheet == nil { app.day = DayId.today }
             handlePending()
             Sync.importHealth(context: context)
@@ -154,6 +165,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         DebugLog.shared.startCrashReports()
         FoodUpdater.register()
         FoodUpdater.schedule()
+        #if DEBUG
+        if UITestSupport.demo { return true }
+        #endif
         Reminders.reschedule()
         Supplements.registerCategory()
         Supplements.reschedule()
@@ -188,7 +202,7 @@ struct UpdateBanner: View {
             Image(systemName: "arrow.down.app.fill").font(.title2).foregroundStyle(Theme.accent)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Tempra \(release.version) disponibile").font(.subheadline.bold())
-                Text("Con SideStore: un tocco · con Sideloadly: scarica l'.ipa").font(.caption).foregroundStyle(.secondary)
+                Text("I tuoi dati restano dove sono").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             Button("Aggiorna") { updates.openSideStore() }.glassProminentButton()

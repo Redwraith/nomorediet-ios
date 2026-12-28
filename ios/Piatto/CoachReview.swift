@@ -568,7 +568,7 @@ struct CheckInView: View {
                 Button { value.wrappedValue = n; save() } label: {
                     Text("\(n)").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 40)
                         .foregroundStyle(on ? Color.white : Color.primary)
-                        .background(on ? Theme.accent : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                        .background(on ? AnyShapeStyle(Theme.action) : AnyShapeStyle(Theme.background), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(title) \(n) su 5")

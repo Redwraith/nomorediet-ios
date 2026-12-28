@@ -53,7 +53,7 @@ enum MealSplitter {
     }
 }
 
-/// The only way to log food on the Oggi screen: write or say what you ate, the chosen AI recognises the foods,
+/// Every way to log food, in one place: write or say what you ate, or a photo (taken now or from the library), or a barcode. The AI recognises the foods,
 /// works out grams and nutrients and puts each one in its meal. One tap undoes it.
 struct SayMealCard: View {
     @EnvironmentObject private var app: AppState
@@ -67,50 +67,66 @@ struct SayMealCard: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Cosa hai mangiato?").font(.headline)
-            TextField("Es. a colazione caffè e 2 fette biscottate, a pranzo 80 g di pasta al pesto", text: $text, axis: .vertical)
-                .lineLimit(2...6)
-                .focused($focused)
-                .padding(10)
-                .background(Theme.background, in: RoundedRectangle(cornerRadius: 12))
-                .accessibilityIdentifier("say-meal-text")
-            HStack(spacing: 10) {
-                Button {} label: {
-                    Label(listening ? "Ti ascolto…" : "Tieni premuto e parla", systemImage: listening ? "waveform" : "mic.fill")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .glassButton()
-                .tint(listening ? .red : Theme.accent)
-                .simultaneousGesture(DragGesture(minimumDistance: 0)
-                    .onChanged { _ in if !listening { startListening() } }
-                    .onEnded { _ in stopListening() })
-                .accessibilityIdentifier("say-meal-mic")
-                Button { Task { await analyze() } } label: {
-                    if working { ProgressView().frame(width: 44, height: 44) } else {
-                        Image(systemName: "arrow.up.circle.fill").font(.system(size: 40))
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Cosa hai mangiato?").font(.bigTitle)
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField("Scrivi, per esempio: a pranzo 80 g di pasta al pesto", text: $text, axis: .vertical)
+                    .lineLimit(1...6)
+                    .focused($focused)
+                    .padding(.vertical, 11)
+                    .accessibilityIdentifier("say-meal-text")
+                if working {
+                    ProgressView().frame(width: 44, height: 44)
+                } else if ready {
+                    Button { Task { await analyze() } } label: {
+                        Image(systemName: "arrow.up").font(.headline.weight(.bold)).foregroundStyle(.white)
+                            .frame(width: 44, height: 44).background(Theme.action, in: Circle())
                     }
+                    .buttonStyle(PressStyle())
+                    .accessibilityLabel("Analizza e aggiungi")
+                    .accessibilityIdentifier("say-meal-send")
+                    .transition(.scale(scale: 0.7).combined(with: .opacity))
                 }
-                .disabled(working || text.trimmingCharacters(in: .whitespacesAndNewlines).count < 3)
-                .accessibilityLabel("Analizza e aggiungi")
-                .accessibilityIdentifier("say-meal-send")
             }
-            if working {
-                Text(engineLabel + " sta capendo cosa hai mangiato…").font(.footnote).foregroundStyle(.secondary)
+            .padding(.leading, 16).padding(.trailing, 4).padding(.vertical, 3)
+            .background(Theme.background, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .animation(.snappy(duration: 0.22), value: ready)
+            HStack(spacing: 8) {
+                tile("Scatta", "camera.fill", id: "other-photo") { app.sheet = .addFood(.now, .photo) }
+                tile("Libreria", "photo.on.rectangle.angled", id: "other-library") { app.sheet = .addFood(.now, .library) }
+                tile(listening ? "Ti ascolto" : "Parla", listening ? "waveform" : "mic.fill", id: "say-meal-mic", on: listening) {
+                    if listening { stopListening() } else { startListening() }
+                }
+                tile("Codice", "barcode.viewfinder", id: "other-barcode") { app.sheet = .addFood(.now, .barcode) }
             }
+            if listening { Text("Dimmi cosa hai mangiato, poi tocca di nuovo.").font(.footnote).foregroundStyle(.secondary) }
+            if working { Text("Sto capendo cosa hai mangiato…").font(.footnote).foregroundStyle(.secondary) }
             if let message {
                 Text(message).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                CreditLink(message: message)
             }
             if !lastAdded.isEmpty {
                 Button("Annulla l'ultimo inserimento", role: .destructive) { undo() }.font(.footnote)
             }
         }
-        .padding(14)
+        .padding(16)
         .glassCard(18)
     }
 
-    private var engineLabel: String {
-        AIRouter.engines(for: .text).first.map(AIRouter.name) ?? "Tempra"
+    private var ready: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3 }
+
+    private func tile(_ title: String, _ icon: String, id: String, on: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 7) {
+                Image(systemName: icon).font(.title3).frame(height: 24)
+                Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, minHeight: 70)
+            .foregroundStyle(on ? Color.white : Theme.accent)
+            .background(on ? AnyShapeStyle(Theme.action) : AnyShapeStyle(Theme.background), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityIdentifier(id)
     }
 
     private func startListening() {

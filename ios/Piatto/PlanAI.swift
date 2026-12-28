@@ -180,6 +180,7 @@ enum Haiku {
         guard status == 200 else {
             outcome = "HTTP \(status)"
             if status == 401 || status == 403 { throw FoodAI.Failure.badKey }
+            if let credit = FoodAI.creditProblem((json["error"] as? [String: Any])?["message"] as? String ?? "") { throw credit }
             throw FoodAI.Failure.server((json["error"] as? [String: Any])?["message"] as? String ?? "HTTP \(status)")
         }
         if json["stop_reason"] as? String == "refusal" { outcome = "rifiuto"; throw FoodAI.Failure.refused }
@@ -210,18 +211,15 @@ struct PlanChatCard: View {
                 .lineLimit(2...5)
                 .focused($focused)
                 .padding(10)
-                .background(Theme.background, in: RoundedRectangle(cornerRadius: 12))
+                .background(Theme.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .accessibilityIdentifier("plan-chat-text")
             HStack(spacing: 10) {
-                Button {} label: {
-                    Label(listening ? "Ti ascolto…" : "Tieni premuto e parla", systemImage: listening ? "waveform" : "mic.fill")
+                Button { if listening { stop() } else { start() } } label: {
+                    Label(listening ? "Ti ascolto: tocca per finire" : "Parla", systemImage: listening ? "waveform" : "mic.fill")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .glassButton()
                 .tint(listening ? .red : Theme.accent)
-                .simultaneousGesture(DragGesture(minimumDistance: 0)
-                    .onChanged { _ in if !listening { start() } }
-                    .onEnded { _ in stop() })
                 Button { Task { await ask() } } label: {
                     if working { ProgressView().frame(width: 44, height: 44) } else {
                         Image(systemName: "arrow.up.circle.fill").font(.system(size: 40))
@@ -240,7 +238,10 @@ struct PlanChatCard: View {
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
                 } discard: { self.proposal = nil; message = nil }
             }
-            if let message { Text(message).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            if let message {
+                Text(message).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                CreditLink(message: message)
+            }
             if let previous, proposal == nil {
                 Button("Torna alla scheda di prima", role: .destructive) {
                     PlanStore.shared.customDays = previous
@@ -309,6 +310,6 @@ struct PlanProposalView: View {
             }
         }
         .padding(10)
-        .background(Theme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        .background(Theme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }

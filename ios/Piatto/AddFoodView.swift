@@ -1,10 +1,11 @@
+import PhotosUI
 import SwiftData
 import SwiftUI
 
 /// Adds foods to a meal: search (built-in list, own foods, Open Food Facts), product name read from the pack, barcode,
 /// nutrition label photo, plate or pack photo (barcode and printed name are read too) or manual values.
 struct AddFoodView: View {
-    enum Mode: String { case search, barcode, text, label, photo, manual, describe }
+    enum Mode: String { case search, barcode, text, label, photo, library, manual, describe }
 
     @State var slot: MealSlot
     @State var mode: Mode
@@ -12,7 +13,14 @@ struct AddFoodView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \CustomFood.createdAt, order: .reverse) private var customFoods: [CustomFood]
-    @Query(sort: \FoodEntry.createdAt, order: .reverse) private var history: [FoodEntry]
+    /// Only the latest: the whole diary is not needed to list what was eaten recently.
+    @Query(Self.latest) private var history: [FoodEntry]
+    private static var latest: FetchDescriptor<FoodEntry> {
+        var d = FetchDescriptor<FoodEntry>(sortBy: [SortDescriptor(\FoodEntry.createdAt, order: .reverse)])
+        d.fetchLimit = 80
+        return d
+    }
+    private static let alphabetical = FoodDatabase.foods.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
 
     @State private var query = ""
     @State private var online: [Food] = []
@@ -21,6 +29,8 @@ struct AddFoodView: View {
     @State private var picked: Food?
     @State private var photo: UIImage?
     @State private var showCamera = false
+    @State private var showLibrary = false
+    @State private var fromLibrary: PhotosPickerItem?
     @State private var cameraPurpose = Mode.photo
     @State private var message: String?
     @State private var manual = ManualFood()
@@ -86,6 +96,7 @@ struct AddFoodView: View {
                 if !aiItems.isEmpty { aiSection }
                 if let volumeMl { volumeHeader(volumeMl) }
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
+                if CreditLink.problem(message) != nil { CreditLink(message: message) }
                 if canForce, let photo {
                     Button { Task { await analyze(photo, force: true) } } label: {
                         Label("È cibo, analizza comunque", systemImage: "fork.knife")
@@ -140,6 +151,20 @@ struct AddFoodView: View {
                 }
                 .ignoresSafeArea()
             }
+            // no permission needed: iOS hands over only the photo that is chosen
+            .photosPicker(isPresented: $showLibrary, selection: $fromLibrary, matching: .images)
+            .onChange(of: fromLibrary) { _, item in
+                guard let item else { return }
+                fromLibrary = nil
+                cameraPurpose = .photo
+                Task {
+                    guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
+                        message = "Non riesco ad aprire questa foto: provane un'altra."
+                        return
+                    }
+                    await handle(image)
+                }
+            }
             .sheet(isPresented: Binding(get: { mode == .barcode && picked == nil && message == nil }, set: { if !$0 { mode = .search } })) {
                 barcodeSheet
             }
@@ -154,8 +179,13 @@ struct AddFoodView: View {
         switch mode {
         case .photo, .label:
             cameraPurpose = mode
-            showCamera = true
+            // no camera (simulator, or not allowed): the library does the same job
+            if UIImagePickerController.isSourceTypeAvailable(.camera) { showCamera = true } else { showLibrary = true }
             mode = .search
+        case .library:
+            mode = .search
+            // after the sheet has finished coming up, or iOS drops the picker
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showLibrary = true }
         default: break
         }
     }
@@ -173,7 +203,7 @@ struct AddFoodView: View {
             }
             // the whole built-in list, alphabetical: browse it or type to search the large database
             Section("Elenco alimenti · \(FoodDatabase.foods.count)") {
-                ForEach(FoodDatabase.foods.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }) { foodRow($0) }
+                ForEach(Self.alphabetical) { foodRow($0) }
             }
         } else {
             if !local.isEmpty { Section("Alimenti") { ForEach(local.prefix(30)) { foodRow($0) } } }
@@ -235,7 +265,10 @@ struct AddFoodView: View {
             Spacer()
             Button { cameraPurpose = .label; showCamera = true } label: { Label("Etichetta", systemImage: "doc.text.viewfinder") }
             Spacer()
-            Button { cameraPurpose = .photo; showCamera = true } label: { Label("Foto", systemImage: "camera") }
+            Button { cameraPurpose = .photo; showCamera = true } label: { Label("Scatta una foto", systemImage: "camera") }
+            Spacer()
+            Button { showLibrary = true } label: { Label("Scegli dalla libreria", systemImage: "photo.on.rectangle.angled") }
+                .accessibilityIdentifier("photo-library")
             Spacer()
             Button { mode = .describe; message = nil } label: { Label("Descrivi", systemImage: "text.bubble") }
             Spacer()

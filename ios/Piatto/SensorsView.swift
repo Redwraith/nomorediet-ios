@@ -1,26 +1,17 @@
-import PhotosUI
 import SwiftData
 import SwiftUI
 
-/// Profilo → Anello e occhiali: pair the ring, choose who counts, test sets, precision, history, meal photos.
+/// Profilo → Conta le ripetizioni: pair the ring, choose who counts, test sets, precision, history.
 struct SensorsView: View {
     @ObservedObject private var ring = ColmiRing.shared
     @ObservedObject private var store = SensorStore.shared
-    @ObservedObject private var inbox = MealInbox.shared
     @State private var sources = AutoSets.chosen
-    @AppStorage("sensors.speak") private var speak = false
-    @AppStorage("glasses.automatic") private var automatic = false
-    @State private var album = MealInbox.album ?? ""
-    @State private var albums: [AlbumPhotoSource.Album] = []
-    @State private var photosDenied = false
-    @State private var picked: [PhotosPickerItem] = []
 
     var body: some View {
         List {
             Section {
                 toggle(.anello, "Conta con l'anello").disabled(ring.paired == nil)
                 toggle(.iphone, "Conta con l'iPhone (tasca, fascia o pacco pesi)")
-                Toggle("Dimmi le ripetizioni a voce", isOn: $speak)
             } header: { Text("Conteggio automatico") } footer: {
                 Text("Apri la seduta e inizia: le serie finiscono da sole nella scheda, quelle incerte con un \"?\" da confermare. Con l'iPhone lo schermo resta acceso, perché iOS ferma il sensore quando si blocca.")
             }
@@ -36,9 +27,8 @@ struct SensorsView: View {
             } header: { Text("Prove e dati") } footer: {
                 Text("Le registrazioni sono file CSV e restano su questo iPhone finché non le esporti tu.")
             }
-            glassesSection
         }
-        .navigationTitle("Anello e occhiali")
+        .navigationTitle("Conta le ripetizioni")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if ring.paired != nil { ring.connect() } }
     }
@@ -83,52 +73,6 @@ struct SensorsView: View {
         } header: { Text("Anello Colmi") } footer: {
             Text("Collegamento diretto, senza app né account del produttore. Prima scollegalo da QRing. Battito, SpO₂ e sonno sono indicativi: non sono misure mediche e le calorie continuano a usare Apple Salute. Con bilanciere e manubri pesanti toglilo: può ferire il dito e rompersi.")
         }
-    }
-
-    private var glassesSection: some View {
-        Section {
-            if albums.isEmpty {
-                Button { Task { await loadAlbums() } } label: { Label("Scegli l'album delle foto", systemImage: "photo.on.rectangle") }
-            } else {
-                Picker("Album", selection: $album) {
-                    Text("Nessuno").tag("")
-                    ForEach(albums) { Text("\($0.title) (\($0.count))").tag($0.id) }
-                }
-                .onChange(of: album) { _, id in
-                    MealInbox.album = id.isEmpty ? nil : id
-                    Task { await inbox.refresh() }
-                }
-            }
-            if photosDenied { Text("Foto non consentite: Impostazioni → Tempra → Foto.").foregroundStyle(.orange) }
-            PhotosPicker(selection: $picked, maxSelectionCount: 10, matching: .images) { Label("Aggiungi foto a mano", systemImage: "plus") }
-                .onChange(of: picked) { _, items in Task { await add(items) } }
-            Toggle("Aggiungi da solo al diario", isOn: $automatic)
-            NavigationLink { MealInboxView(inbox: inbox) } label: { LabeledContent("Foto in attesa", value: "\(inbox.pending.count)") }
-        } header: { Text("Occhiali DPVR") } footer: {
-            Text("L'app degli occhiali salva le foto in un album dell'iPhone: Tempra prende quelle nuove, scarta da sola quelle senza cibo e riconosce le altre con l'AI scelta in Profilo. Senza rete aspettano qui.")
-        }
-    }
-
-    private func loadAlbums() async {
-        guard await AlbumPhotoSource.allowed() else {
-            photosDenied = true
-            return
-        }
-        albums = AlbumPhotoSource.albums()
-        if album.isEmpty, let likely = albums.first(where: \.likely) { album = likely.id }
-    }
-
-    private func add(_ items: [PhotosPickerItem]) async {
-        guard !items.isEmpty else { return }
-        var photos: [IncomingPhoto] = []
-        for item in items {
-            if let data = try? await item.loadTransferable(type: Data.self) {
-                photos.append(IncomingPhoto(key: MealInbox.key(of: data), takenAt: .now, data: data))
-            }
-        }
-        picked = []
-        inbox.add(photos, from: "Libreria")
-        await inbox.process()
     }
 }
 

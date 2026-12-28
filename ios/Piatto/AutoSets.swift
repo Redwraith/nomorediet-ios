@@ -362,7 +362,7 @@ final class AutoSets: ObservableObject {
         if rewards {
             SetLogger.reward(context: context)
             startRest(after: slot, set: mark.index, done: after, end: end)
-            if UserDefaults.standard.bool(forKey: "sensors.speak") { CoachVoice.shared.speak("\(mark.reps) ripetizioni") }
+            CoachVoice.shared.speak("\(mark.reps) ripetizioni")
         }
         refreshNext()
     }

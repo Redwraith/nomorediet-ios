@@ -31,8 +31,8 @@ struct TodayProvider: TimelineProvider {
     }
 }
 
-private let accent = Color(red: 0.17, green: 0.42, blue: 0.30)
-private let protein = Color(red: 0.77, green: 0.32, blue: 0.23)
+private let accent = Color(red: 0.27, green: 0.45, blue: 0.74)
+private let protein = Color(red: 0.36, green: 0.55, blue: 0.88)
 
 struct TodayWidgetView: View {
     @Environment(\.widgetFamily) private var family
@@ -59,10 +59,12 @@ struct TodayWidgetView: View {
         return ZStack {
             Circle().stroke(protein.opacity(0.18), lineWidth: 9)
             Circle().trim(from: 0, to: max(0.02, min(1, done)))
-                .stroke(protein, style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                .stroke(AngularGradient(colors: [Color(red: 0.90, green: 0.68, blue: 0.30), Color(red: 0.82, green: 0.44, blue: 0.22),
+                                                 Color(red: 0.58, green: 0.33, blue: 0.75), protein], center: .center),
+                        style: StrokeStyle(lineWidth: 9, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             VStack(spacing: 0) {
-                Text("\(max(0, s.proteinLeft))").font(.system(size: 26, weight: .heavy, design: .rounded))
+                Text("\(max(0, s.proteinLeft))").font(.system(size: 24, weight: .heavy).width(.expanded))
                 Text("g proteine").font(.system(size: 10)).foregroundStyle(.secondary)
             }
         }

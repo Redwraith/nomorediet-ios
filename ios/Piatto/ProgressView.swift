@@ -1,4 +1,5 @@
 import Charts
+import PhotosUI
 import SwiftData
 import SwiftUI
 
@@ -8,9 +9,14 @@ struct ProgressTab: View {
     @EnvironmentObject private var store: ProfileStore
     @Environment(\.modelContext) private var context
     @Query(sort: \WeightEntry.day) private var weights: [WeightEntry]
-    @Query private var entries: [FoodEntry]
+    @Query(Self.food) private var entries: [FoodEntry]
+    private static var food: FetchDescriptor<FoodEntry> {
+        let from = DayId.shift(DayId.today, by: -31)
+        return FetchDescriptor<FoodEntry>(predicate: #Predicate { $0.day >= from })
+    }
     @Query private var dayInfos: [DayInfo]
     @State private var range = 30
+    @State private var csv: URL?
 
     private var shownWeights: [WeightEntry] {
         let from = DayId.shift(DayId.today, by: -range)
@@ -61,7 +67,7 @@ struct ProgressTab: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)
             }
-            .background(AppBackground())
+            .background(AppBackground(heat: 0.9))
             .navigationTitle("Progressi")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -200,11 +206,13 @@ struct ProgressTab: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Esporta").font(.headline)
             Text("Riepilogo giorno per giorno degli ultimi 30 giorni: calorie, macro, fibre e peso.").font(.subheadline).foregroundStyle(.secondary)
-            ShareLink(item: CSVExport.file(entries: entries, weights: weights, days: 30),
-                      preview: SharePreview("Tempra – ultimi 30 giorni")) {
-                Label("Esporta CSV", systemImage: "square.and.arrow.up")
+            // written only when asked: it used to be rewritten on disk at every redraw
+            if let csv {
+                ShareLink(item: csv, preview: SharePreview("Tempra – ultimi 30 giorni")) { Label("Condividi il file", systemImage: "square.and.arrow.up") }
+                    .glassButton()
+            } else {
+                Button("Prepara il file CSV") { csv = CSVExport.file(entries: entries, weights: weights, days: 30) }.glassButton()
             }
-            .glassProminentButton()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
@@ -240,26 +248,31 @@ struct WeightSheet: View {
     @State private var listening = false
     @State private var status: String?
     @State private var showCamera = false
+    @State private var picked: PhotosPickerItem?
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     HStack {
-                        TextField("85,4", text: $text).keyboardType(.decimalPad).font(.system(size: 44, weight: .bold, design: .rounded))
+                        TextField("85,4", text: $text).keyboardType(.decimalPad).font(.display(44))
                         Text("kg").font(.title).foregroundStyle(.secondary)
                     }
                 }
                 Section {
-                    Button {
-                    } label: {
-                        Label(listening ? "Sto ascoltando… rilascia per finire" : "Tieni premuto e di' il peso", systemImage: listening ? "waveform" : "mic.fill")
-                            .frame(maxWidth: .infinity, minHeight: 44)
+                    Button { if listening { stopListening() } else { startListening() } } label: {
+                        Label(listening ? "Ti ascolto: tocca per finire" : "Di' il peso", systemImage: listening ? "waveform" : "mic.fill")
                     }
-                    .simultaneousGesture(DragGesture(minimumDistance: 0)
-                        .onChanged { _ in if !listening { startListening() } }
-                        .onEnded { _ in stopListening() })
-                    Button { showCamera = true } label: { Label("Foto del display della bilancia", systemImage: "camera") }
+                    Button { showCamera = true } label: { Label("Fotografa la bilancia", systemImage: "camera") }
+                    PhotosPicker(selection: $picked, matching: .images) { Label("Scegli una foto dalla libreria", systemImage: "photo.on.rectangle.angled") }
+                        .onChange(of: picked) { _, item in
+                            guard let item else { return }
+                            picked = nil
+                            Task {
+                                guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else { return }
+                                await readScale(image)
+                            }
+                        }
                 }
                 if let status { Text(status).font(.footnote).foregroundStyle(.secondary) }
             }
@@ -280,24 +293,25 @@ struct WeightSheet: View {
                 CameraPicker { image in
                     showCamera = false
                     guard let image else { return }
-                    status = "Leggo il display…"
-                    Task {
-                        let lines = await TextReader.lines(in: image)
-                        if let kg = TextReader.scaleWeight(lines) {
-                            text = kg.it(1)
-                            mode = .scale
-                            status = "Ho letto \(kg.it(1)) kg: controlla e premi Salva."
-                        } else {
-                            status = "Non riesco a leggere il numero: avvicinati al display e riprova, o scrivilo."
-                        }
-                    }
+                    Task { await readScale(image) }
                 }
                 .ignoresSafeArea()
             }
             .onAppear {
                 if mode == .scale { showCamera = true }
-                if mode == .voice { status = "Tieni premuto il pulsante del microfono e di' per esempio \"ottantacinque e quattro\"." }
+                if mode == .voice { status = "Tocca il microfono e di' per esempio \"ottantacinque e quattro\"." }
             }
+        }
+    }
+
+    private func readScale(_ image: UIImage) async {
+        status = "Leggo il display…"
+        if let kg = TextReader.scaleWeight(await TextReader.lines(in: image)) {
+            text = kg.it(1)
+            mode = .scale
+            status = "Ho letto \(kg.it(1)) kg: controlla e premi Salva."
+        } else {
+            status = "Non riesco a leggere il numero: avvicinati al display e riprova, o scrivilo."
         }
     }
 
