@@ -28,15 +28,16 @@ enum WatchDemo {
 
     static func play(_ workout: WatchWorkout) {
         guard screen != "home" else { return }
-        workout.start()
-        guard screen != "exercise" else { return }
         if screen == "live" {
             // the engine itself, on eight reps of a simulated wrist
             let signal = SimulatedSignal.signal(sets: [.init(reps: 8)], hz: 25, rest: 20, seed: 3)
-            let until = signal.truth[0].end + 0.5
+            let until = signal.truth[0].end + 0.5, begin = Date.now.addingTimeInterval(-until)
+            workout.start(now: begin)
             workout.add(signal.samples.filter { $0.t < until })
             return
         }
+        workout.start()
+        guard screen != "exercise" else { return }
         workout.finishSet()
         workout.finishSet(now: .now.addingTimeInterval(2))
         if screen == "done" { workout.stop() }
