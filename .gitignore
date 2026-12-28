@@ -17,3 +17,4 @@ __pycache__/
 # raw recordings of the ring: personal data, they stay on this PC
 registrazioni/
 *.sqlite
+ios/Watch/Info.plist

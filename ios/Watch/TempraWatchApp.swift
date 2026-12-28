@@ -1,0 +1,91 @@
+import HealthKit
+import SwiftUI
+import WatchKit
+
+@main
+struct TempraWatchApp: App {
+    @WKApplicationDelegateAdaptor(WatchDelegate.self) private var delegate
+    @StateObject private var model = WatchModel.shared
+
+    var body: some Scene {
+        WindowGroup { RootView().environmentObject(model).environmentObject(model.workout).environmentObject(model.runner).tint(Steel.accent) }
+    }
+}
+
+final class WatchDelegate: NSObject, WKApplicationDelegate {
+    func applicationDidFinishLaunching() { WatchModel.shared.launch() }
+
+    /// "Inizia sull'Apple Watch" on the iPhone.
+    func handle(_ workoutConfiguration: HKWorkoutConfiguration) { WatchModel.shared.start() }
+}
+
+/// Puts together the session, the sensors, the workout that keeps the app awake and the iPhone.
+@MainActor
+final class WatchModel: ObservableObject {
+    static let shared = WatchModel()
+    let workout: WatchWorkout
+    let runner = WorkoutRunner()
+    private let motion = WristMotion()
+    private let link = PhoneLink()
+    private var clock: Timer?
+
+    private init() {
+        #if DEBUG
+        workout = WatchDemo.active ? WatchDemo.workout() : WatchWorkout()
+        #else
+        workout = WatchWorkout()
+        #endif
+        workout.onSend = { [weak self] in self?.link.send($0) }
+        workout.onEvent = { [weak self] event in self?.feel(event) }
+        link.onPlan = { [weak self] in self?.workout.receive($0) }
+        motion.onSamples = { [weak self] in self?.workout.add($0) }
+    }
+
+    func launch() {
+        #if DEBUG
+        if WatchDemo.active { return WatchDemo.play(workout) }
+        #endif
+        link.activate()
+    }
+
+    func start() {
+        guard workout.phase == .idle || workout.phase == .finished else { return }
+        workout.start()
+        guard workout.phase == .exercise else { return }
+        clock?.invalidate()
+        clock = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.workout.tick() }
+        }
+        WKInterfaceDevice.current().play(.start)
+        Task {
+            // the workout is what lets the sensors run with the wrist down
+            await runner.start()
+            if workout.isRunning, workout.phase != .finished { motion.start() }
+        }
+    }
+
+    /// "Fine allenamento", or the last set of the day.
+    func stop() {
+        if workout.phase != .finished { workout.stop() }
+        release()
+    }
+
+    private func release() {
+        motion.stop()
+        clock?.invalidate()
+        clock = nil
+        link.finished()
+        Task { await runner.stop() }
+    }
+
+    private func feel(_ event: WatchWorkout.Event) {
+        let device = WKInterfaceDevice.current()
+        switch event {
+        case .logged(let automatic): device.play(automatic ? .success : .click)
+        case .restOver: device.play(.notification)
+        case .finished:
+            device.play(.success)
+            release()
+        }
+    }
+}

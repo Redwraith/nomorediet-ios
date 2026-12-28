@@ -32,6 +32,8 @@ struct PiattoApp: App {
             if UITestSupport.demo { return }
             #endif
             if phase == .active { Reminders.reschedule(); Supplements.reschedule() }
+            // whatever changed in the plan while the app was open reaches the watch
+            WatchLink.shared.refresh()
         }
     }
 }
@@ -173,6 +175,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         Supplements.registerCategory()
         Supplements.reschedule()
         GymMonitor.shared.resume()
+        WatchLink.shared.activate()
         return true
     }
 

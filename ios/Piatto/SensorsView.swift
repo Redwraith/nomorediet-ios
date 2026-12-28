@@ -211,7 +211,7 @@ struct AccuracyView: View {
 
     var body: some View {
         List {
-            ForEach([SourceKind.anello, .iphone, .fotocamera]) { kind in
+            ForEach([SourceKind.orologio, .anello, .iphone, .fotocamera]) { kind in
                 let rows = store.accuracy(source: kind), missed = lost(kind)
                 if !rows.isEmpty || missed > 0 {
                     Section {

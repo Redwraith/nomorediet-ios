@@ -294,5 +294,6 @@ struct SessionBlockCard: View {
         timer.start(seconds: max(15, block.restSeconds + restExtra), next: exercises.first?.today.name ?? "")
         try? context.save()
         auto.refreshNext()
+        WatchLink.shared.refresh()
     }
 }

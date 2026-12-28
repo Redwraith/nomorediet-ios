@@ -1,0 +1,44 @@
+# Tempra with its Apple Watch app inside. Kept apart from project.yml on purpose: Impactor and SideStore cannot sign a
+# watch app, so the .ipa they install must not contain one.
+include: [project.yml]
+options:
+  deploymentTarget:
+    watchOS: "10.0"
+targets:
+  Piatto:
+    dependencies:
+      - target: TempraWatch
+        embed: true
+  TempraWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - Watch
+      - WatchShared
+      - path: Piatto/RepEngine.swift
+      - path: Piatto/SimulatedSignal.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.piatto.ios.watchkitapp
+        PRODUCT_NAME: Tempra
+        MARKETING_VERSION: "6.0"
+        CURRENT_PROJECT_VERSION: "65"
+        TARGETED_DEVICE_FAMILY: "4"
+        SWIFT_VERSION: "5.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Watch/Watch.entitlements
+        SKIP_INSTALL: YES
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleDisplayName: Tempra
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: app.piatto.ios
+        WKBackgroundModes: [workout-processing]
+        NSMotionUsageDescription: Tempra usa i sensori dell'orologio per contare le ripetizioni durante l'allenamento.
+        NSHealthShareUsageDescription: Tempra legge il battito e le calorie durante l'allenamento per mostrarteli al polso.
+        NSHealthUpdateUsageDescription: Tempra salva in Salute l'allenamento fatto con l'orologio, così conta per i tuoi anelli.
+    scheme: {}

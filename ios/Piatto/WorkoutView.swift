@@ -307,6 +307,7 @@ struct WorkoutDayView: View {
                 VStack(spacing: 14) {
                     header(now)
                     AutoSetsCard(auto: auto)
+                    WatchStartRow()
                     ForEach(Array(day.blocks.enumerated()), id: \.element.id) { i, block in
                         SessionBlockCard(block: block, index: i, dayName: day.name, phase: phase, logs: logs, history: history, open: open == block.label,
                                          toggle: { withAnimation(.snappy(duration: 0.3)) { open = open == block.label ? nil : block.label } },

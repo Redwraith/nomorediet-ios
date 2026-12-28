@@ -362,8 +362,8 @@ enum RepMath {
     /// Maxima at least `distance` apart, the highest first, without those that do not stand out enough.
     static func peaks(_ s: [Double], distance: Double, prominence: Double) -> [Int] {
         guard s.count > 2 else { return [] }
-        let candidates = (1..<(s.count - 1)).filter { s[$0] >= s[$0 - 1] && s[$0] > s[$0 + 1] }
-            .sorted { s[$0] != s[$1] ? s[$0] > s[$1] : $0 < $1 }
+        let tops: [Int] = (1..<(s.count - 1)).filter { (i: Int) -> Bool in s[i] >= s[i - 1] && s[i] > s[i + 1] }
+        let candidates = tops.sorted { (a: Int, b: Int) -> Bool in s[a] != s[b] ? s[a] > s[b] : a < b }
         var kept: [Int] = []
         for i in candidates where kept.allSatisfy({ Double(abs(i - $0)) >= distance }) { kept.append(i) }
         kept.sort()
