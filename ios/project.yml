@@ -7,7 +7,7 @@ targets:
   Piatto:
     type: application
     platform: iOS
-    sources: [Piatto, Shared]
+    sources: [Piatto, Shared, WatchShared]
     dependencies:
       - sdk: HealthKit.framework
       - target: NomoredietWidgets

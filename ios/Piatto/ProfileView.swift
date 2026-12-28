@@ -217,6 +217,7 @@ struct AISettingsView: View {
 }
 
 struct HealthSettingsView: View {
+    @ObservedObject private var watch = WatchLink.shared
     @EnvironmentObject private var store: ProfileStore
     @Environment(\.modelContext) private var context
 
@@ -228,6 +229,11 @@ struct HealthSettingsView: View {
                 if store.profile.useHealth { HealthStatusRow { Sync.syncHealth(context: context) } }
             } footer: {
                 Text("L'Apple Watch non va configurato: quello che misura (passi, battito, sonno, calorie, allenamenti) arriva in Salute e da lì a Tempra. Il timer del recupero compare da solo sull'orologio.")
+            }
+            if watch.installed {
+                Section { Label("Tempra è sull'orologio", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.accent) } footer: {
+                    Text("La scheda arriva lì da sola. In palestra premi Inizia sull'orologio: conta le ripetizioni, fa partire il recupero e scrive le serie qui.")
+                }
             }
         }
         .navigationTitle("Salute e Apple Watch")

@@ -407,6 +407,58 @@ final class AutoSets: ObservableObject {
         write(mark, slot: target.slot, done: done, end: now)
     }
 
+    /// A set done with the watch app, or its correction: the same id is the same set.
+    func add(watch set: WatchSet, context: ModelContext) {
+        use(context)
+        let id = set.id.uuidString
+        if !Self.fromWatch.contains(set.id) { Self.fromWatch.append(set.id) }
+        if let old = store.fetch(where: #Predicate<DetectedSet> { $0.uid == id }).first {
+            guard old.status != .eliminata else { return }
+            if set.deleted { return remove(old) }
+            if old.kg != set.kg { correct(old, kg: set.kg) }
+            if old.reps != set.reps { correct(old, reps: set.reps) }
+            return
+        }
+        let day = set.day, exercise = set.exercise, before = store.detected(on: day)
+        guard !set.deleted, set.reps > 0 else { return }
+        // a ring or the iPhone was counting too: one set, with the number the user has seen at the wrist
+        if let other = before.last(where: { $0.source != .orologio && $0.status != .eliminata && Self.overlap($0, set.start, set.end) }) {
+            other.uid = id
+            return correct(other, reps: set.reps)
+        }
+        let logs = fetch(#Predicate { $0.day == day && $0.exercise == exercise })
+        let mark = DetectedSet(day: day, exercise: exercise, index: logs.count + 1, source: .orologio)
+        fill(mark, set: CountedSet(set), start: set.start, end: set.end, session: "watch-" + day)
+        mark.uid = id
+        mark.confidence = set.confidence
+        mark.reps = set.reps
+        mark.kg = set.kg
+        if set.counted == nil { mark.note = "segnata al polso" }
+        if let previous = before.last(where: { $0.status != .eliminata && $0.endedAt <= set.start }) {
+            let rest = set.start.timeIntervalSince(previous.endedAt)
+            mark.restBefore = rest < 1800 ? rest : 0
+        }
+        // pressed on the iPhone too, for the same set
+        if let manual = logs.last(where: { $0.createdAt >= set.start && $0.createdAt <= set.end.addingTimeInterval(30) }), store.detected(for: manual) == nil {
+            mark.index = manual.index
+            mark.logDate = manual.createdAt
+            manual.reps = set.reps
+            manual.kg = set.kg
+        } else {
+            let log = SetLog(day: day, exercise: exercise, index: mark.index, reps: set.reps, kg: set.kg, rir: 2)
+            log.createdAt = set.end
+            mark.logDate = set.end
+            context.insert(log)
+            if day == DayId.string(clock()) { SetLogger.reward(context: context) }
+        }
+        // typed by the user = certain; counted = certain only where the count has been measured
+        let reliable = store.accuracy(source: .orologio).contains { $0.exercise == exercise && $0.reliable }
+        let measured = set.confidence == .alta && (reliable || SensorSupport.measuredAtTheWrist(exercise))
+        mark.status = set.corrected ? .corretta : set.counted == nil || measured ? .confermata : .provvisoria
+        store.context.insert(mark)
+        if set.corrected { learned(mark) } else { settle(mark) }
+    }
+
     // MARK: Load and next set
 
     /// Load written in the field by the user, or the one worked out from the last sessions.
@@ -547,8 +599,18 @@ final class AutoSets: ObservableObject {
         try? context?.save()
         store.save()
         refreshNext()
+        WatchLink.shared.refresh()
     }
 
     /// Sets of a day still to be checked.
     func toCheck(on day: String) -> [DetectedSet] { store.detected(on: day).filter { $0.status == .provvisoria } }
+}
+
+extension CountedSet {
+    /// As the watch sent it.
+    init(_ set: WatchSet) {
+        let gaps = zip(set.times.dropFirst(), set.times).map { $0 - $1 }, o = set.orientation
+        self.init(start: 0, end: set.end.timeIntervalSince(set.start), reps: set.counted ?? 0, period: gaps.isEmpty ? 0 : RepMath.median(gaps),
+                  similarity: 0, periodicity: 0, times: set.times, disagreement: 0, orientation: o.count == 3 ? SIMD3(o[0], o[1], o[2]) : .zero)
+    }
 }
