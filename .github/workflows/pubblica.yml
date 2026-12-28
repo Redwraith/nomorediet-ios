@@ -1,0 +1,58 @@
+name: Pubblica la build già provata
+
+# A branch is built and tested before it is merged: when main has exactly the same ios/ folder, that .ipa is published
+# at once from Linux, without waiting for another Mac. If there is none, "iOS app (.ipa)" builds and publishes as before.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/pubblica.yml"]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Find a tested build of the same code
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          want=$(git rev-parse HEAD:ios)
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ios-ipa.yml/runs?status=success&per_page=30" --jq '.workflow_runs[]|[.id,.head_sha]|@tsv' > runs.tsv
+          while read -r id sha; do
+            if [ "$(git rev-parse "$sha:ios" 2>/dev/null)" = "$want" ]; then
+              echo "Build $id di $sha: stesso codice"
+              echo "run=$id" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done < runs.tsv
+          echo "Nessuna build già provata: ci pensa il Mac."
+      - name: Publish
+        if: steps.find.outputs.run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p out && gh run download "${{ steps.find.outputs.run }}" -n Nomorediet-ipa -D out
+          IPA=$(find out -name Nomorediet.ipa) ZIP=$(find out -name Nomorediet-Xcode.zip)
+          read -r VERSION BUILD < <(python3 -c "
+          import plistlib, sys, zipfile
+          z = zipfile.ZipFile(sys.argv[1])
+          assert z.testzip() is None
+          p = plistlib.loads(z.read('Payload/Nomorediet.app/Info.plist'))
+          print(p['CFBundleShortVersionString'], p['CFBundleVersion'])" "$IPA")
+          grep -q "MARKETING_VERSION: \"$VERSION\"" ios/project.yml
+          BASE="https://github.com/$GITHUB_REPOSITORY/releases/download/piatto-ios"
+          awk '/^## /{n++} n==1 && !/^## /' docs/CHANGELOG.md > notes.txt
+          cp ios/Piatto/Assets.xcassets/AppIcon.appiconset/icon-1024.png icon.png
+          python3 scripts/make_source.py "" "$VERSION" "$BUILD" "$IPA" "$BASE/Nomorediet.ipa" "$BASE/icon.png" notes.txt > apps.json
+          gh release upload piatto-ios "$IPA" "$ZIP" --clobber
+          gh release upload piatto-ios apps.json icon.png --clobber
+          echo "Pubblicata Tempra $VERSION ($BUILD)"
