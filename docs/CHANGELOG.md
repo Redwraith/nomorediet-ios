@@ -1,5 +1,16 @@
 # Tempra — Novità
 
+## 6.0
+- Grafica nuova: i colori sono quelli che l'acciaio prende quando si tempra (paglia, bronzo, viola, blu). L'indicatore delle calorie, le barre e lo sfondo passano dall'uno all'altro mentre ti avvicini all'obiettivo. Icona nuova, in chiaro e in scuro.
+- Più veloce: ogni schermata legge solo i dati che mostra (prima caricava tutto lo storico a ogni tocco), i riquadri non usano più sfocature in tempo reale e il file CSV si crea solo se lo chiedi.
+- Oggi: la settimana in alto, quante calorie ti restano al centro, e un solo riquadro per aggiungere un pasto: scrivi, scatta, scegli dalla libreria, parla o leggi il codice.
+- Foto dalla libreria per i pasti e per la bilancia.
+- Allenamento: vedi subito i jump set A, B, C e D con i loro esercizi. In seduta è aperto un jump set alla volta, pesi e ripetizioni si cambiano con − e +, un pulsante segna la serie di entrambi e quando finisci si apre il successivo. Se qualche esercizio è da solo, Tempra propone di abbinarlo.
+- Niente più voce: l'app è muta. Se la rivuoi è in Profilo → App e aggiornamenti.
+- Crediti AI: Profilo → AI e crediti → "Ricarica i crediti" apre la pagina giusta. Se il credito finisce o raggiungi il tuo limite, il pulsante compare sotto il messaggio.
+- Occhiali DPVR: Profilo → Occhiali smart. Mostri a Tempra una foto fatta con gli occhiali e da lì riconosce le altre, in qualunque album siano; i piatti finiscono nel diario da soli e in Oggi puoi annullare. Con un'automazione di Comandi Rapidi succede quando chiudi l'app degli occhiali.
+- Profilo diviso in pagine, ognuna con una cosa sola.
+
 ## 5.7
 - Conteggio automatico (in prova): scegli anello o iPhone in Profilo → Anello e occhiali, apri la seduta e inizia. Le serie finiscono da sole nella scheda, con ripetizioni, peso, durata e recupero reale; quelle incerte hanno un "?" e si confermano o correggono con un tocco. Le correzioni migliorano i conteggi dopo. Se una serie va sull'esercizio sbagliato, tocca il nome e spostala.
 - Dove le mani stanno ferme (leg press, leg curl, leg extension…) anello e orologio non possono contare: l'app lo dice e propone la fotocamera.

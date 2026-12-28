@@ -1,0 +1,36 @@
+name: Script per Windows
+
+on:
+  push:
+    paths: ["scripts/windows/**", "tools/windows/**", ".github/workflows/script-windows.yml"]
+  workflow_dispatch:
+
+jobs:
+  prova:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sintassi di tutti gli script (PowerShell 5.1, quello di Windows)
+        shell: powershell
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem scripts/windows/*.ps1) {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errors)
+            foreach ($e in $errors) { Write-Host "$($f.Name): $e"; $bad++ }
+          }
+          exit $bad
+      - name: verifica-rinnovo riconosce l'iPhone in Wi-Fi, col cavo o assente
+        shell: powershell
+        run: |
+          $want = @{ Network = "iPhone visto in Wi-Fi"; USB = "iPhone visto solo col cavo"; none = "iPhone non visto" }
+          foreach ($kind in $want.Keys) {
+            $p = Start-Process python -ArgumentList "tools/windows/finto_mux.py", $kind -PassThru -NoNewWindow
+            Start-Sleep 3
+            $out = & powershell -File scripts/windows/verifica-rinnovo.ps1 | Out-String
+            Stop-Process -Id $p.Id -Force
+            Start-Sleep 1
+            if ($out -notmatch [regex]::Escape($want[$kind])) { Write-Host $out; throw "$kind non riconosciuto" }
+            Write-Host "$kind ok"
+          }

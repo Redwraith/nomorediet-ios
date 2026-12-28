@@ -45,9 +45,38 @@ else {
     }
 }
 
-Write-Host "`n5. iPhone visto senza cavo" -ForegroundColor Cyan
-Write-Host "  Da controllare a mano: stacca il cavo, stessa Wi-Fi del PC, iPhone sbloccato."
-Write-Host "  In Impactor, nel menu in alto, deve comparire l'iPhone senza [USB] (entro un minuto)."
-Write-Host "  Se non c'e': iTunes -> icona iPhone -> 'Sincronizza con questo iPhone via Wi-Fi' -> Applica."
+Write-Host "`n5. iPhone sulla rete di casa" -ForegroundColor Cyan
+# la stessa domanda che fa Impactor: quali dispositivi vede il servizio sulla porta 27015
+function Dispositivi {
+    $body = [Text.Encoding]::UTF8.GetBytes('<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>MessageType</key><string>ListDevices</string><key>ClientVersionString</key><string>tempra</string><key>ProgName</key><string>tempra</string></dict></plist>')
+    $client = New-Object Net.Sockets.TcpClient
+    try {
+        $client.Connect("127.0.0.1", 27015)
+        $stream = $client.GetStream(); $stream.ReadTimeout = 5000
+        $head = New-Object byte[] 16
+        [BitConverter]::GetBytes([uint32](16 + $body.Length)).CopyTo($head, 0)
+        [BitConverter]::GetBytes([uint32]1).CopyTo($head, 4)
+        [BitConverter]::GetBytes([uint32]8).CopyTo($head, 8)
+        [BitConverter]::GetBytes([uint32]1).CopyTo($head, 12)
+        $stream.Write($head, 0, 16); $stream.Write($body, 0, $body.Length)
+        $all = New-Object IO.MemoryStream; $buffer = New-Object byte[] 8192; $size = 16
+        while ($all.Length -lt $size) {
+            $n = $stream.Read($buffer, 0, $buffer.Length)
+            if ($n -le 0) { break }
+            $all.Write($buffer, 0, $n)
+            if ($all.Length -ge 4) { $size = [BitConverter]::ToUInt32($all.ToArray(), 0) }
+        }
+        return [Text.Encoding]::UTF8.GetString($all.ToArray())
+    } finally { $client.Close() }
+}
+$path = (Get-CimInstance Win32_Service -Filter "Name='Apple Mobile Device Service'" -ErrorAction SilentlyContinue).PathName
+if ($path -match 'netmuxd') { Bene "netmuxd e' al posto del servizio Apple" }
+else { Male "Il servizio e' tornato quello di Apple (succede dopo un aggiornamento di iTunes)" "Come amministratore: irm https://raw.githubusercontent.com/Redwraith/nomorediet-ios/main/scripts/windows/aggancia-iphone.ps1 | iex" }
+try {
+    $seen = Dispositivi
+    if ($seen -match '<string>Network</string>') { Bene "iPhone visto in Wi-Fi: Impactor lo puo' rinnovare" }
+    elseif ($seen -match '<string>USB</string>') { Male "iPhone visto solo col cavo" "Stacca il cavo, tienilo sbloccato sulla stessa Wi-Fi e senza VPN, aspetta un minuto e rilancia" }
+    else { Male "iPhone non visto" "Sbloccalo, stessa Wi-Fi del PC, VPN spenta, aspetta un minuto e rilancia" }
+} catch { Male "Il servizio sulla porta 27015 non risponde" "Riavvia il PC e rilancia" }
 
 Write-Host "`nRisultato: $ok ok, $ko da sistemare." -ForegroundColor $(if ($ko -eq 0) { "Green" } else { "Yellow" })
