@@ -170,20 +170,45 @@ final class NomoredietUITests: XCTestCase {
 
     /// Pages of the Profile that open other pages: twice on 28/12/2026 the app stopped going through them.
     func testProfilePagesOpenAndClose() {
-        tab("tab-profilo", "Profilo")
-        for (page, inner) in [("profile-sensors", "Prova una serie"), ("profile-sensors", "Quanto è preciso"), ("profile-sensors", "Previsto e fatto"), ("profile-sensors", "Prova una serie")] {
-            let row = app.buttons[page]
-            for _ in 0..<5 where !row.isHittable { app.swipeUp() }
+        app.terminate()
+        app.launchArguments = ["-demo", "-tab", "profilo", "-AppleLanguages", "(it)", "-AppleLocale", "it_IT"]
+        app.launch()
+        continueAfterFailure = false
+        func see(_ step: String) {
+            let texts = app.staticTexts.allElementsBoundByIndex.prefix(12).map(\.label).joined(separator: " · ")
+            print("PASSO \(step): barra=\(app.navigationBars.allElementsBoundByIndex.map(\.identifier)) testi=\(texts)")
+        }
+        func back() {
+            let bar = app.navigationBars.firstMatch
+            XCTAssertTrue(bar.waitForExistence(timeout: 5))
+            bar.buttons.element(boundBy: 0).tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(1.2))
+        }
+        for inner in ["Prova una serie", "Quanto è preciso", "Previsto e fatto", "Prova una serie"] {
+            let row = app.buttons["profile-sensors"]
+            if !row.waitForExistence(timeout: 10) { see("profilo, prima di \(inner)") }
+            XCTAssertTrue(row.exists, "manca la riga del Profilo prima di \(inner)")
+            for _ in 0..<4 where !row.isHittable { app.swipeUp() }
             row.tap()
-            let link = app.staticTexts[inner].firstMatch
-            for _ in 0..<4 where !(link.waitForExistence(timeout: 3) && link.isHittable) { app.swipeUp() }
+            let link = app.buttons[inner].firstMatch
+            for _ in 0..<4 where !(link.waitForExistence(timeout: 2) && link.isHittable) { app.swipeUp() }
+            if !link.exists { see("conteggio, cerco \(inner)") }
             link.tap()
-            XCTAssertTrue(app.navigationBars[inner].waitForExistence(timeout: 5), inner)
-            for _ in 0..<2 {
-                app.navigationBars.buttons.firstMatch.tap()
-                RunLoop.current.run(until: Date().addingTimeInterval(1))
-            }
+            if !app.navigationBars[inner].waitForExistence(timeout: 5) { see("dentro \(inner)") }
+            XCTAssertTrue(app.navigationBars[inner].exists, inner)
+            back()
+            see("dopo il primo indietro da \(inner)")
+            back()
             XCTAssertEqual(app.state, .runningForeground, inner)
         }
+        // from a page inside a page straight to another page of the Profile, as with a second tap on the tab
+        app.buttons["profile-sensors"].tap()
+        app.buttons["Prova una serie"].firstMatch.tap()
+        for name in ["Oggi", "Profilo", "Profilo", "Profilo"] {
+            app.tabBars.buttons[name].firstMatch.tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(1.2))
+        }
+        see("fine")
+        XCTAssertEqual(app.state, .runningForeground)
     }
 }

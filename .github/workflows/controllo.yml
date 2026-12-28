@@ -55,7 +55,18 @@ jobs:
           DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
           xcrun simctl boot "$DEVICE" || true
           xcrun simctl bootstatus "$DEVICE" -b | tail -n 1
-          xcodebuild test -project Piatto.xcodeproj -scheme NomoredietUI -destination "id=$DEVICE" -derivedDataPath build-ui -parallel-testing-enabled NO \
-            -only-testing:NomoredietUITests/NomoredietUITests/testProfilePagesOpenAndClose \
-            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" DEVELOPMENT_TEAM="" PROVISIONING_PROFILE_SPECIFIER="" > ui.log 2>&1 || { grep -E "error:|crashed|Test Case .* failed" ui.log | sort -u | head -n 30; exit 65; }
-          grep -E "Test Case .* passed|Executed" ui.log | tail -n 3
+          prova() { # name of the log
+            xcodebuild test -project Piatto.xcodeproj -scheme NomoredietUI -destination "id=$DEVICE" -derivedDataPath build-ui -parallel-testing-enabled NO \
+              -only-testing:NomoredietUITests/NomoredietUITests/testProfilePagesOpenAndClose \
+              CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" DEVELOPMENT_TEAM="" PROVISIONING_PROFILE_SPECIFIER="" > "$1.log" 2>&1
+            local code=$?
+            echo "== $1: esito $code"
+            grep -E "PASSO|error:|rashed|Test Case .*(passed|failed)" "$1.log" | cut -c1-400 | awk '!v[$0]++' | head -n 30
+            return $code
+          }
+          set +e
+          prova nuovo; NEW=$?
+          # only to know: does the same walk stop the app with the path of one type?
+          sed -i '' -e 's/private var path = NavigationPath()/private var path: [Page] = []/' -e 's/NavigationPath(\[page\])/[page]/g' Piatto/ProfileView.swift
+          prova vecchio
+          exit $NEW
