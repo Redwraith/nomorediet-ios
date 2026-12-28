@@ -11,12 +11,12 @@ permissions:
 
 jobs:
   shots:
-    # The common Macs too: those with Xcode 27 are few and can take an hour to come. There the on-device AI, which
-    # needs the iOS 27 SDK, is left out of the build.
+    # macos-26 can be added when Macs with Xcode 27 are scarce: there the on-device AI, which needs the iOS 27 SDK, is
+    # left out of the build.
     strategy:
       fail-fast: false
       matrix:
-        mac: [xcode-27, macos-26]
+        mac: [xcode-27]
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 40
     defaults:

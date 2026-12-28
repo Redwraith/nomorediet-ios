@@ -13,11 +13,11 @@ permissions:
 
 jobs:
   watch:
-    # two kinds of Mac: the first that comes tells whether it compiles
+    # add macos-26 for a second opinion with the previous Xcode: it compiles there too
     strategy:
       fail-fast: false
       matrix:
-        mac: [xcode-27, macos-26]
+        mac: [xcode-27]
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 40
     defaults:
