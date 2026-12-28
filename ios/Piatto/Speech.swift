@@ -34,7 +34,8 @@ final class SpeechListener {
         request.shouldReportPartialResults = true
         self.request = request
         let input = engine.inputNode
-        input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { [weak self] buffer, _ in
+        // nil = the format the input has now: one read before the session changed stops the app
+        input.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
             self?.request?.append(buffer)
         }
         engine.prepare()

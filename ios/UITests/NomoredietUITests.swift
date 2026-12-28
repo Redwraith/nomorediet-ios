@@ -167,5 +167,23 @@ final class NomoredietUITests: XCTestCase {
             app.buttons["workout-next"].tap()
         }
     }
-}
 
+    /// Pages of the Profile that open other pages: twice on 28/12/2026 the app stopped going through them.
+    func testProfilePagesOpenAndClose() {
+        tab("tab-profilo", "Profilo")
+        for (page, inner) in [("profile-sensors", "Prova una serie"), ("profile-sensors", "Quanto è preciso"), ("profile-sensors", "Previsto e fatto"), ("profile-sensors", "Prova una serie")] {
+            let row = app.buttons[page]
+            for _ in 0..<5 where !row.isHittable { app.swipeUp() }
+            row.tap()
+            let link = app.staticTexts[inner].firstMatch
+            for _ in 0..<4 where !(link.waitForExistence(timeout: 3) && link.isHittable) { app.swipeUp() }
+            link.tap()
+            XCTAssertTrue(app.navigationBars[inner].waitForExistence(timeout: 5), inner)
+            for _ in 0..<2 {
+                app.navigationBars.buttons.firstMatch.tap()
+                RunLoop.current.run(until: Date().addingTimeInterval(1))
+            }
+            XCTAssertEqual(app.state, .runningForeground, inner)
+        }
+    }
+}

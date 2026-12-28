@@ -7,7 +7,9 @@ struct ProfileTab: View {
     @Environment(\.modelContext) private var context
     @ObservedObject private var ai = AIGuard.shared
     @ObservedObject private var updates = UpdateChecker.shared
-    @State private var path: [Page] = []
+    /// Not `[Page]`: the pages open others of their own (Prova una serie, Foto da controllare…), and SwiftUI stops the
+    /// app when it finds them in a path made of one type.
+    @State private var path = NavigationPath()
 
     enum Page: String, Hashable { case me, diet, ai, glasses, health, sensors, gym, app }
 
@@ -57,7 +59,7 @@ struct ProfileTab: View {
             }
             .onChange(of: store.profile) { _, _ in Sync.afterFoodChange(context: context, day: DayId.today) }
             #if DEBUG
-            .onAppear { if let page = UITestSupport.value("-page").flatMap(Page.init) { path = [page] } }
+            .onAppear { if let page = UITestSupport.value("-page").flatMap(Page.init) { path = NavigationPath([page]) } }
             #endif
         }
     }
@@ -85,7 +87,7 @@ struct ProfileTab: View {
     private func group(_ rows: [(Page, String, String, String, String)]) -> some View {
         VStack(spacing: 0) {
             ForEach(rows, id: \.0) { page, title, subtitle, icon, badge in
-                Button { path = [page] } label: { MenuRow(title: title, subtitle: subtitle, icon: icon, badge: badge) }
+                Button { path = NavigationPath([page]) } label: { MenuRow(title: title, subtitle: subtitle, icon: icon, badge: badge) }
                     .buttonStyle(PressStyle())
                     .accessibilityIdentifier("profile-\(page.rawValue)")
                 if page != rows.last?.0 { Divider().padding(.leading, 60) }

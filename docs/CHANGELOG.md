@@ -1,5 +1,10 @@
 # Tempra — Novità
 
+## 6.2
+- Occhiali: anche il loro pulsante manda il piatto a Tempra. Quando lo premi gli occhiali tengono la foto grande e subito dopo ne scattano una piccola per il diario; se non c'è cibo, nessuna notifica. Si spegne in Profilo → Occhiali smart.
+- Corretta una chiusura improvvisa dell'app aprendo e chiudendo le pagine del Profilo (Prova una serie, Quanto è preciso, Foto da controllare).
+- Corretta una chiusura improvvisa quando si iniziava a parlare.
+
 ## 6.1
 - Occhiali DPVR G6 collegati direttamente, senza passare dalla loro app (in prova): Profilo → Occhiali smart → "Collegamento diretto". Scatti da Tempra, con Siri o con il comando rapido "Scatta il piatto con gli occhiali": la foto arriva via Bluetooth in pochi secondi e il piatto va nel diario. È più piccola di quella dell'app DPVR (384 × 288).
 

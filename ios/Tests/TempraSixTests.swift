@@ -53,6 +53,15 @@ final class GlassesLinkTests: XCTestCase {
         XCTAssertEqual(reader.add(frame(0x42, [0x63, 0])).first?.batteryPercent, 99)
     }
 
+    func testTheButtonOfTheGlassesSaysHowManyPhotosTheyHold() {
+        var reader = GlassesProtocol.Reader()
+        // as received by the iPhone on 28/12/2026, one press after the other
+        XCTAssertEqual(reader.add(frame(0x73, [1, 1, 0, 0, 0, 0, 0, 1])).first?.photosHeld, 1)
+        XCTAssertEqual(reader.add(frame(0x73, [1, 2, 0, 0, 0, 0, 0, 1])).first?.photosHeld, 2)
+        XCTAssertNil(reader.add(frame(0x73, [2, 0, 0x18, 1, 0])).first?.photosHeld)
+        XCTAssertNil(reader.add(frame(0x41, [2, 1, 6, 0xFF, 0xFF])).first?.photosHeld)
+    }
+
     func testAPictureInPiecesWithALostOne() throws {
         let jpeg: [UInt8] = [0xFF, 0xD8] + (0..<2500).map { UInt8($0 % 200) } + [0xFF, 0xD9]
         let pages = stride(from: 0, to: jpeg.count, by: 1013).map { Array(jpeg[$0..<min($0 + 1013, jpeg.count)]) }

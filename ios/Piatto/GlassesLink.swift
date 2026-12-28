@@ -46,6 +46,12 @@ enum GlassesProtocol {
             guard command == 0x73, content.count == 5, content[0] == 2, content[2] > 0 else { return nil }
             return Int(content[2])
         }
+        /// Their own button was pressed: how many photos they hold (01 | 01 00 … after the first, 01 | 02 00 … after the
+        /// second, on the real ones). The picture stays in the glasses: only its number arrives.
+        var photosHeld: Int? {
+            guard command == 0x73, content.count == 8, content[0] == 1 else { return nil }
+            return Int(content[1]) + Int(content[2]) * 256
+        }
         var batteryPercent: Int? { command == 0x42 && content.count >= 2 ? min(100, Int(content[0])) : nil }
         var picturePage: (total: Int, index: Int, bytes: ArraySlice<UInt8>)? {
             guard command == 0xFD, content.count > 5 else { return nil }
@@ -130,6 +136,8 @@ final class GlassesLink: NSObject, ObservableObject, CBCentralManagerDelegate, C
     private var picture: GlassesProtocol.Picture?
     private var takenAt = Date.now
     private var tries = 0
+    private var held: Int?
+    private var byButton = false
     private var alarm: Timer?
     private var search: Timer?
     private var background = UIBackgroundTaskIdentifier.invalid
@@ -138,6 +146,8 @@ final class GlassesLink: NSObject, ObservableObject, CBCentralManagerDelegate, C
         get { UserDefaults.standard.bool(forKey: "glasses.link") }
         set { UserDefaults.standard.set(newValue, forKey: "glasses.link") }
     }
+    /// A press of the glasses' own button also sends the small picture here.
+    static var withButton: Bool { UserDefaults.standard.object(forKey: "glasses.link.button") as? Bool ?? true }
     var busy: Bool {
         switch shot {
         case .scatto, .ricevo, .riconosco: true
@@ -176,6 +186,22 @@ final class GlassesLink: NSObject, ObservableObject, CBCentralManagerDelegate, C
             shot = .errore("Occhiali non collegati: accendili e tienili vicini.")
             return resume()
         }
+        byButton = false
+        fire()
+    }
+
+    /// The glasses keep the photo of their button for their own app: a small one is asked right after it.
+    private func pressed(held now: Int) {
+        defer { held = now }
+        guard Self.withButton, now > (held ?? 0), !busy else { return }
+        beginBackground()
+        shot = .scatto
+        byButton = true
+        // a moment to finish writing theirs
+        wait(1) { [weak self] in self?.fire() }
+    }
+
+    private func fire() {
         shot = .scatto
         send(GlassesProtocol.shoot)
         wait(12) { [weak self] in self?.failed("Gli occhiali non hanno risposto. Riprova.") }
@@ -237,7 +263,9 @@ final class GlassesLink: NSObject, ObservableObject, CBCentralManagerDelegate, C
             text = "Foto ricevuta, in attesa del riconoscimento"
         }
         shot = .fatto(text)
-        if UIApplication.shared.applicationState != .active { await tell(text) }
+        // the button is for every photo, not only for dishes: a view of the city makes no noise
+        let quiet = byButton && row?.status == .scartata
+        if UIApplication.shared.applicationState != .active, !quiet { await tell(text) }
     }
 
     @MainActor private func tell(_ text: String) async {
@@ -393,10 +421,12 @@ final class GlassesLink: NSObject, ObservableObject, CBCentralManagerDelegate, C
                 received(page)
             } else if let pages = frame.readyPages {
                 begin(pages: pages)
+            } else if let now = frame.photosHeld {
+                pressed(held: now)
             } else if let percent = frame.batteryPercent {
                 battery = percent
             } else {
-                // what the glasses say when their own button is pressed is still to be learnt: it ends up in the diagnostics
+                // what is not known yet ends up in the diagnostics
                 DebugLog.shared.add("info", "occhiali", "Avviso \(String(format: "%02x", frame.command)): "
                     + frame.content.prefix(16).map { String(format: "%02x", $0) }.joined(separator: " "))
             }
@@ -429,6 +459,7 @@ struct ShootWithGlassesIntent: AppIntent {
 struct GlassesLinkSection: View {
     @ObservedObject private var link = GlassesLink.shared
     @AppStorage("glasses.link") private var enabled = false
+    @AppStorage("glasses.link.button") private var button = true
 
     var body: some View {
         Section {
@@ -436,6 +467,7 @@ struct GlassesLinkSection: View {
                 .accessibilityIdentifier("glasses-link")
             if enabled {
                 LabeledContent("Stato", value: status)
+                Toggle("Anche con il pulsante degli occhiali", isOn: $button)
                 if let battery = link.battery { LabeledContent("Batteria", value: "\(battery)%") }
                 Button { link.shoot() } label: {
                     if link.busy { HStack { ProgressView(); Text(progress) } } else { Label("Scatta un piatto adesso", systemImage: "camera.fill") }
@@ -452,7 +484,7 @@ struct GlassesLinkSection: View {
                 }
             }
         } header: { Text("Senza l'app DPVR (in prova)") } footer: {
-            Text("La foto arriva via Bluetooth, più piccola (384 × 288): guarda il piatto da vicino e con buona luce. Puoi scattare da qui, con Siri o con il comando rapido \"Scatta il piatto con gli occhiali\".")
+            Text("La foto arriva via Bluetooth, più piccola (384 × 288): guarda il piatto da vicino e con buona luce. Puoi scattare da qui, con il pulsante degli occhiali (resta fermo due secondi: dopo la loro ne arriva una per Tempra), con Siri o con il comando rapido \"Scatta il piatto con gli occhiali\".")
         }
     }
 

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [occhiali-diretti]
-    paths: ["ios/Piatto/**", "ios/Tests/**", ".github/workflows/controllo.yml"]
+    paths: ["ios/Piatto/**", "ios/Tests/**", "ios/UITests/**", ".github/workflows/controllo.yml"]
 
 permissions:
   contents: read
@@ -38,3 +38,24 @@ jobs:
           xcrun simctl bootstatus "$DEVICE" -b | tail -n 1
           xcodebuild test-without-building "${args[@]}" > tests.log 2>&1 || { grep -E "error: -\[|Test Case .* failed|\*\* TEST" tests.log | sort -u | head -n 40; exit 65; }
           grep -E "GlassesLinkTests.*passed|Executed [0-9]+ tests" tests.log | tail -n 12
+
+  # the pages of the Profile, one after the other, in the real app: beside the other tests, not after them
+  pages:
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p Piatto/Data
+          brew install xcodegen && xcodegen generate
+          grep -rl "canImport(FoundationModels)" --include=*.swift . | xargs sed -i '' 's/canImport(FoundationModels)/false/'
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b | tail -n 1
+          xcodebuild test -project Piatto.xcodeproj -scheme NomoredietUI -destination "id=$DEVICE" -derivedDataPath build-ui -parallel-testing-enabled NO \
+            -only-testing:NomoredietUITests/NomoredietUITests/testProfilePagesOpenAndClose \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" DEVELOPMENT_TEAM="" PROVISIONING_PROFILE_SPECIFIER="" > ui.log 2>&1 || { grep -E "error:|crashed|Test Case .* failed" ui.log | sort -u | head -n 30; exit 65; }
+          grep -E "Test Case .* passed|Executed" ui.log | tail -n 3
