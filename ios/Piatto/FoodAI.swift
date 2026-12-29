@@ -57,7 +57,7 @@ enum FoodAI {
         guard let key = Keychain.read() else { throw Failure.noKey }
         var content: [[String: Any]] = []
         if let image = input.image {
-            guard let jpeg = image.resizedForClaude().jpegData(compressionQuality: 0.8) else { throw Failure.empty }
+            guard let jpeg = image.jpegForAI() else { throw Failure.empty }
             content.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": jpeg.base64EncodedString()]])
         }
         content.append(["type": "text", "text": MealRecognizer.userText(input, corrections: corrections)])
@@ -214,6 +214,19 @@ enum Keychain {
 
 extension UIImage {
     /// Claude works best with images up to about 1568 px on the long side; larger ones only cost more.
+    /// What the AI engines receive. A small picture (the glasses') is doubled: they read big ones in more pieces.
+    func jpegForAI() -> Data? {
+        let side = max(size.width, size.height) * scale
+        guard side < 800 else { return resizedForClaude().jpegData(compressionQuality: 0.8) }
+        let target = CGSize(width: (size.width * scale * 2).rounded(), height: (size.height * scale * 2).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: target, format: format).image { c in
+            c.cgContext.interpolationQuality = .high
+            draw(in: CGRect(origin: .zero, size: target))
+        }.jpegData(compressionQuality: 0.92)
+    }
+
     func resizedForClaude(maxSide: CGFloat = 1568) -> UIImage {
         let longSide = max(size.width, size.height)
         guard longSide > maxSide else { return self }

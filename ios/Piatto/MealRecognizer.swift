@@ -59,6 +59,7 @@ enum MealRecognizer {
             }
         }
         if !guesses.isEmpty { input.hint += (input.hint.isEmpty ? "" : " ") + DishClassifier.hint(guesses) }
+        if let image = input.image, isSmall(image) { input.hint += (input.hint.isEmpty ? "" : " ") + smallHint }
         let raw: (dish: String, items: [Raw], note: String)
         aiScaleGrams = 0
         if FoodAI.isReady {
@@ -125,6 +126,14 @@ enum MealRecognizer {
             return item
         }
     }
+
+    /// The glasses' pictures come small over Bluetooth.
+    static func isSmall(_ image: UIImage) -> Bool { max(image.size.width, image.size.height) * image.scale < 800 }
+
+    static let smallHint = "La foto è piccola, scattata con degli occhiali: prima di scegliere guarda bene colore, venature, bordo e " +
+        "spessore. Attenzione ai cibi rosa che si somigliano: il salmone è arancio-rosato con righe chiare di grasso e si sfalda, il " +
+        "prosciutto cotto è rosa pallido, uniforme, a fette sottili con il bordo chiaro. Se resti in dubbio fra due alimenti metti " +
+        "confidence \"bassa\" e scrivi in note l'altra possibilità."
 
     // MARK: Prompt
 

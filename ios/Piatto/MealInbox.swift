@@ -177,7 +177,8 @@ final class MealInbox: ObservableObject {
         for photo in photos {
             let key = photo.key
             guard store.fetch(where: #Predicate<MealPhoto> { $0.key == key }).isEmpty, let image = UIImage(data: photo.data),
-                  let small = image.thumbnailJPEG(maxSide: 1568) else { continue }
+                  // a small one stays as it is: writing it again only loses detail
+                  let small = max(image.size.width, image.size.height) <= 1568 ? photo.data : image.thumbnailJPEG(maxSide: 1568) else { continue }
             store.context.insert(MealPhoto(key: key, source: source, takenAt: photo.takenAt, image: small))
         }
         store.save()

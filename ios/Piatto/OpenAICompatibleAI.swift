@@ -118,7 +118,7 @@ enum OpenAICompatibleAI {
             guard !p.visionModels.isEmpty else {
                 throw FoodAI.Failure.server("\(p.name) non legge le foto: scrivi o di' cosa hai mangiato, oppure scegli GLM o Gemini per le foto.")
             }
-            guard let jpeg = image.resizedForClaude().jpegData(compressionQuality: 0.8) else { throw FoodAI.Failure.empty }
+            guard let jpeg = image.jpegForAI() else { throw FoodAI.Failure.empty }
             models = p.visionModels
             content = [
                 ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + jpeg.base64EncodedString()]],

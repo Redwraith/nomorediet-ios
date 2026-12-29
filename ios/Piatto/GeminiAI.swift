@@ -56,7 +56,7 @@ enum GeminiAI {
         guard let key = Keychain.read(Keychain.gemini), let model else { throw FoodAI.Failure.server("collega la chiave Gemini in Profilo → Analisi AI.") }
         var parts: [[String: Any]] = []
         if let image = input.image {
-            guard let jpeg = image.resizedForClaude().jpegData(compressionQuality: 0.8) else { throw FoodAI.Failure.empty }
+            guard let jpeg = image.jpegForAI() else { throw FoodAI.Failure.empty }
             parts.append(["inline_data": ["mime_type": "image/jpeg", "data": jpeg.base64EncodedString()]])
         }
         parts.append(["text": MealRecognizer.userText(input, corrections: corrections)])

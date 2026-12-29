@@ -42,7 +42,8 @@ final class GlassesLinkTests: XCTestCase {
     private func frame(_ command: UInt8, _ content: [UInt8]) -> Data { GlassesProtocol.packet(command, content) }
 
     func testCommandsAreTheOnesTheRealGlassesAnswered() {
-        XCTAssertEqual([UInt8](GlassesProtocol.shoot), [188, 65, 5, 0, 60, 156, 2, 1, 6, 2, 2])
+        XCTAssertEqual([UInt8](GlassesProtocol.shoot(2)), [188, 65, 5, 0, 60, 156, 2, 1, 6, 2, 2])
+        XCTAssertEqual([UInt8](GlassesProtocol.shoot(4)), [188, 65, 5, 0, 191, 62, 2, 1, 6, 4, 4])
         XCTAssertEqual([UInt8](GlassesProtocol.page(3)), [188, 253, 5, 0, 25, 116, 1, 3, 0, 3, 0])
         XCTAssertEqual([UInt8](GlassesProtocol.battery), [188, 66, 1, 0, 126, 128, 1])
     }
@@ -84,6 +85,27 @@ final class GlassesLinkTests: XCTestCase {
         feed(answer(2))
         XCTAssertTrue(picture.complete)
         XCTAssertEqual(try XCTUnwrap(picture.jpeg), Data(jpeg))
+    }
+
+    func testASmallPictureReachesTheAIBigger() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        func plain(_ w: CGFloat, _ h: CGFloat) -> UIImage { UIGraphicsImageRenderer(size: CGSize(width: w, height: h), format: format).image { $0.fill(CGRect(x: 0, y: 0, width: w, height: h)) } }
+        let sent = try XCTUnwrap(plain(640, 480).jpegForAI().flatMap { UIImage(data: $0) })
+        XCTAssertEqual(sent.size, CGSize(width: 1280, height: 960))
+        XCTAssertTrue(MealRecognizer.isSmall(plain(640, 480)))
+        let big = try XCTUnwrap(plain(3264, 2448).jpegForAI().flatMap { UIImage(data: $0) })
+        XCTAssertEqual(big.size.width, 1568)
+        XCTAssertFalse(MealRecognizer.isSmall(plain(3264, 2448)))
+    }
+
+    @MainActor func testTheGlassesPictureIsKeptAsItArrived() {
+        let store = SensorStore(inMemory: true)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let data = UIGraphicsImageRenderer(size: CGSize(width: 640, height: 480), format: format).jpegData(withCompressionQuality: 0.6) { $0.fill(CGRect(x: 0, y: 0, width: 640, height: 480)) }
+        MealInbox(store: store, real: false, recognise: { try await MockGlasses.recognise($0) }).add([IncomingPhoto(key: "intera", takenAt: .now, data: data)], from: GlassesLink.source)
+        XCTAssertEqual(store.fetch(MealPhoto.self).first?.image, data)
     }
 
     func testTheRingIsNotAPairOfGlasses() {

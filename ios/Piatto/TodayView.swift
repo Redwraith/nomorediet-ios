@@ -72,7 +72,10 @@ struct DayView: View {
                 VStack(spacing: 14) {
                     WeekStrip(day: day, eaten: eaten) { dayGoals($0).kcal }
                     RingsCard(totals: totals, goals: goals, big: store.profile.simpleMode)
-                    if day == DayId.today { MealInboxBanner() }
+                    if day == DayId.today {
+                        GlassesChip()
+                        MealInboxBanner()
+                    }
                     SayMealCard()
                     meals(mine)
                     if day == DayId.today {
