@@ -253,14 +253,16 @@ final class GlassesLink: NSObject, ObservableObject, CBCentralManagerDelegate, C
         takenAt = .now
         picture = GlassesProtocol.Picture(pages: pages)
         tries = 0
-        ask()
+        shot = .ricevo(0)
+        // asked at once, the first page can come back empty (measured by others on the same family)
+        wait(0.25) { [weak self] in self?.ask() }
     }
 
     private func ask() {
         guard let picture else { return }
         shot = .ricevo(Double(picture.next) / Double(max(1, picture.pages)))
         reader.reset()
-        send(GlassesProtocol.page(picture.next))
+        send(GlassesProtocol.page(picture.next), quick: true)
         // pieces get lost now and then: the page is asked again
         wait(1.5) { [weak self] in
             guard let self else { return }
@@ -350,9 +352,12 @@ final class GlassesLink: NSObject, ObservableObject, CBCentralManagerDelegate, C
         central = CBCentralManager(delegate: self, queue: nil, options: [CBCentralManagerOptionRestoreIdentifierKey: "tempra.occhiali"])
     }
 
-    private func send(_ data: Data) {
+    /// Quick: without waiting for a receipt, for the pages. One that gets lost is asked again.
+    private func send(_ data: Data, quick: Bool = false) {
         guard let peripheral, let writeTo, peripheral.state == .connected else { return }
-        peripheral.writeValue(data, for: writeTo, type: writeTo.properties.contains(.write) ? .withResponse : .withoutResponse)
+        let can = writeTo.properties
+        let plain = can.contains(.writeWithoutResponse) && (quick || !can.contains(.write))
+        peripheral.writeValue(data, for: writeTo, type: plain ? .withoutResponse : .withResponse)
     }
 
     /// Waits for these glasses. The search goes on meanwhile: after a while off they can show up under another
