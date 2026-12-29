@@ -4,6 +4,7 @@
 - Occhiali: foto con più dettagli. Tempra chiede la qualità "Dettagliata" e la passa all'AI senza ricomprimerla; se gli occhiali non rispondono ripiega su quella di prima. Si cambia in Profilo → Occhiali smart → Qualità della foto.
 - Con le foto piccole l'AI riceve istruzioni in più per non confondere cibi simili (salmone e prosciutto cotto) e dice quando è in dubbio.
 - Occhiali: si ricollegano da soli quando li accendi, senza passare dal Profilo. Con l'automazione "Collega gli occhiali" succede anche con Tempra chiusa. In Oggi vedi quando sono collegati e puoi scattare da lì.
+- Un avviso quando gli occhiali si collegano: vibrazione con Tempra aperta, notifica altrimenti (anche sull'orologio). Si spegne in Occhiali smart.
 
 ## 6.2
 - Occhiali: anche il loro pulsante manda il piatto a Tempra. Quando lo premi gli occhiali tengono la foto grande e subito dopo ne scattano una piccola per il diario; se non c'è cibo, nessuna notifica. Si spegne in Profilo → Occhiali smart.

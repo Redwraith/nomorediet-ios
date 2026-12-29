@@ -87,6 +87,13 @@ final class GlassesLinkTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(picture.jpeg), Data(jpeg))
     }
 
+    func testOnlyGlassesThatWereAwayAreAnnounced() {
+        let now = Date.now
+        XCTAssertTrue(GlassesLink.isNews(lostAt: nil, now: now))
+        XCTAssertFalse(GlassesLink.isNews(lostAt: now.addingTimeInterval(-5), now: now))
+        XCTAssertTrue(GlassesLink.isNews(lostAt: now.addingTimeInterval(-600), now: now))
+    }
+
     func testASmallPictureReachesTheAIBigger() throws {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

@@ -130,6 +130,7 @@ final class GlassesLink: NSObject, ObservableObject, CBCentralManagerDelegate, C
     @Published private(set) var last: UIImage?
 
     private static let idKey = "glasses.link.id"
+    private static let lostKey = "glasses.link.lost"
     private var central: CBCentralManager?
     private var peripheral: CBPeripheral?
     private var writeTo: CBCharacteristic?
@@ -308,13 +309,14 @@ final class GlassesLink: NSObject, ObservableObject, CBCentralManagerDelegate, C
         if UIApplication.shared.applicationState != .active, !quiet { await tell(text) }
     }
 
-    @MainActor private func tell(_ text: String) async {
+    @MainActor private func tell(_ text: String, id: String = "glasses-photo", sound: Bool = false) async {
         let center = UNUserNotificationCenter.current()
         guard await center.notificationSettings().authorizationStatus == .authorized else { return }
         let content = UNMutableNotificationContent()
         content.title = "Occhiali"
         content.body = text
-        try? await center.add(UNNotificationRequest(identifier: "glasses-photo", content: content, trigger: nil))
+        if sound { content.sound = .default }
+        try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 
     private func failed(_ text: String) {
@@ -442,6 +444,7 @@ final class GlassesLink: NSObject, ObservableObject, CBCentralManagerDelegate, C
 
     private func lost(_ gone: CBPeripheral, _ error: Error?) {
         guard gone.identifier == peripheral?.identifier else { return }
+        if state == .collegato { UserDefaults.standard.set(Date.now, forKey: Self.lostKey) }
         DebugLog.shared.add("info", "occhiali", "Scollegati: \(error?.localizedDescription ?? "richiesto")")
         writeTo = nil
         reader.reset()
@@ -474,10 +477,27 @@ final class GlassesLink: NSObject, ObservableObject, CBCentralManagerDelegate, C
         ready(peripheral)
     }
 
+    /// A short drop of the signal is not news: only glasses that were away for a minute are announced.
+    static func isNews(lostAt: Date?, now: Date = .now) -> Bool { lostAt.map { now.timeIntervalSince($0) >= 60 } ?? true }
+
+    /// A tap in the hand with Tempra open (Oggi shows them), a notification otherwise: it reaches the Apple Watch too.
+    private func announce() {
+        guard UserDefaults.standard.object(forKey: "glasses.link.notice") as? Bool ?? true,
+              Self.isNews(lostAt: UserDefaults.standard.object(forKey: Self.lostKey) as? Date) else { return }
+        if UIApplication.shared.applicationState == .active {
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        } else {
+            Task { @MainActor in await tell("Collegati a Tempra: puoi scattare.", id: "glasses-link", sound: true) }
+        }
+    }
+
     private func ready(_ peripheral: CBPeripheral) {
         UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: Self.idKey)
+        let new = state != .collegato
         state = .collegato
         stopSearch()
+        if new { announce() }
         DebugLog.shared.add("info", "occhiali", "Collegati direttamente: \(peripheral.name ?? "")")
         send(GlassesProtocol.battery)
     }
@@ -566,6 +586,7 @@ struct GlassesLinkSection: View {
     @ObservedObject private var link = GlassesLink.shared
     @AppStorage("glasses.link") private var enabled = false
     @AppStorage("glasses.link.button") private var button = true
+    @AppStorage("glasses.link.notice") private var notice = true
     @AppStorage(GlassesLink.qualityKey) private var quality = GlassesLink.Quality.dettagliata.rawValue
 
     var body: some View {
@@ -575,6 +596,7 @@ struct GlassesLinkSection: View {
             if enabled {
                 LabeledContent("Stato", value: status)
                 Toggle("Anche con il pulsante degli occhiali", isOn: $button)
+                Toggle("Avvisami quando si collegano", isOn: $notice)
                 Picker("Qualità della foto", selection: $quality) {
                     ForEach(GlassesLink.Quality.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
                 }
