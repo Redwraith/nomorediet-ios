@@ -5,6 +5,7 @@
 - Apple Watch: a fine allenamento sotto il totale c'è tutta la scheda con quello che hai fatto. Si rivede anche dopo aver chiuso, riaprendo Tempra: prima compariva solo "Per oggi è tutto fatto" con 0 serie.
 - Le ripetizioni le conta solo l'Apple Watch: tolto il conteggio con l'iPhone in tasca e con l'anello. "Previsto e fatto" ora si riempie con le serie dell'orologio.
 - Allenamento: al posto di "Torna a quello consigliato" c'è scritto quale giorno tocca oggi.
+- Foto dei piatti: un cibo ripieno con un nome suo (bao, panettone salato, tramezzino…) non diventa più "pane". L'AI lo tratta come una voce sola e Tempra non lo sostituisce con un alimento della tabella solo perché la descrizione contiene la parola "pane".
 - I crash nella diagnostica dicono di quale versione sono.
 
 ## 6.4

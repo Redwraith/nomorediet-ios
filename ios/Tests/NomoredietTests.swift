@@ -156,6 +156,23 @@ final class MealRecognizerTests: XCTestCase {
         XCTAssertEqual(item?.grams, 300)
     }
 
+    /// A bao and a savoury panettone both became "Pane", through the words of their description.
+    func testAStuffedFoodIsNotPlainBread() {
+        let values = Nutrients(kcal: 230, protein: 8, carbs: 33, fat: 7)
+        for (name, description, english) in [("Mini bao cinese", "pane lievitato cotto al vapore, ripieno di maiale", "steamed pork bun"),
+                                             ("Pane al vapore ripieno (bao)", "", "steamed stuffed bun"),
+                                             ("Panettone salato", "pane farcito a strati con formaggio", "savory stuffed panettone")] {
+            let raw = MealRecognizer.Raw(name: name, description: description, nameEn: english, grams: 60, per100: values)
+            let item = MealRecognizer.ground(raw, in: FoodDatabase.foods)
+            // the large database may have the real thing: what matters is that it is not a plain bread
+            XCTAssertFalse(item?.name.hasPrefix("Pane ") == true && name.hasPrefix("Pane ") == false, item?.name ?? "")
+            XCTAssertNil(MealRecognizer.bestMatch(for: [name], in: FoodDatabase.foods, strict: true)?.name)
+        }
+        // plain bread, and a food said with a word more, are still found in the table
+        let bread = MealRecognizer.Raw(name: "Pane", grams: 50, per100: values)
+        XCTAssertEqual(MealRecognizer.ground(bread, in: FoodDatabase.foods)?.fromTable, true)
+    }
+
     func testFuzzyMatchPrefersCookedFoods() {
         XCTAssertEqual(MealRecognizer.bestMatch(for: ["pasta"], in: foods)?.name, "Pasta cotta")
         XCTAssertEqual(MealRecognizer.bestMatch(for: ["pasta cruda"], in: foods)?.name.contains("crud"), true)

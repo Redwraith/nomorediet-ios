@@ -143,7 +143,13 @@ enum MealRecognizer {
 
     Procedi così:
     1. Riconosci ogni alimento separatamente (anche condimenti evidenti o tipici: olio, sughi, formaggio grattugiato). \
-    Per i piatti composti elenca gli ingredienti principali come voci separate quando si distinguono.
+    Per i piatti composti elenca gli ingredienti principali come voci separate quando si distinguono. Eccezione: un cibo \
+    ripieno, farcito o avvolto che ha un nome suo è UNA voce sola con quel nome, non "pane" più il ripieno: bao (panino \
+    cinese al vapore: bianco, liscio, lucido, senza crosta), ravioli al vapore, involtini, panettone gastronomico o salato \
+    (cilindro alto a strati farciti, cupola dorata), tramezzino, arancino, calzone, torta salata, burrito. Per questi dai \
+    per 100 g i valori del cibo intero, ripieno compreso.
+    Prima di dire "pane" guarda forma, crosta, colore, strati, ripieno e il contesto (cestello di bambù, bacchette, \
+    salse, tavola delle feste): se è un altro impasto chiamalo col suo nome.
     2. Per ogni alimento scrivi una breve descrizione (varietà, ingredienti, cottura: crudo/cotto/fritto/al forno) e il \
     nome generico in inglese in name_en (per esempio "pasta, cooked", "chickpeas, canned").
     3. Se nel CATALOGO c'è lo stesso alimento nello stesso stato (cotto con cotto, crudo con crudo), copia in \
@@ -255,8 +261,8 @@ enum MealRecognizer {
             food = nil
         } else {
             food = foods.first { FoodDatabase.normalize($0.name) == FoodDatabase.normalize(raw.catalogMatch) && !raw.catalogMatch.isEmpty }
-                ?? bestMatch(for: [raw.name, raw.description], in: foods)
-                ?? fromLargeDatabase(raw)
+                ?? bestMatch(for: hasEstimate ? [raw.name] : [raw.name, raw.description], in: foods, strict: hasEstimate)
+                ?? fromLargeDatabase(raw, strict: hasEstimate)
         }
         var grams = raw.grams
         if let food, raw.portionCount > 0 { grams = raw.portionCount * food.portion }
@@ -273,25 +279,30 @@ enum MealRecognizer {
 
     /// Retrieval from the large weekly database (Open Food Facts Italy + USDA): candidates for the Italian and
     /// English names, then the same careful matching as for the catalog.
-    static func fromLargeDatabase(_ raw: Raw) -> Food? {
+    static func fromLargeDatabase(_ raw: Raw, strict: Bool = false) -> Food? {
         let store = FoodStore.shared
         guard store.isAvailable else { return nil }
         var candidates: [Food] = []
         for query in [raw.name, raw.nameEn] where !query.isEmpty {
             candidates += store.search(query, limit: 30)
         }
-        return bestMatch(for: [raw.name, raw.nameEn, raw.description], in: candidates)
+        return bestMatch(for: strict ? [raw.name, raw.nameEn] : [raw.name, raw.nameEn, raw.description], in: candidates, strict: strict)
     }
 
     /// Multi-query fuzzy match (DietAI24 retrieval, without embeddings): every query is searched and the
     /// candidate covering most of the query words wins. Raw ingredients are only matched when the text says raw.
-    static func bestMatch(for queries: [String], in foods: [Food]) -> Food? {
+    ///
+    /// `strict`: the AI has its own values for this food, so a doubtful entry is worse than none. "Bao", described as
+    /// "pane al vapore ripieno", became "Pane": the description is left out, most of the name must be there, and a
+    /// word that makes it another food (salato, ripieno, al vapore…) cannot be lost on the way.
+    static func bestMatch(for queries: [String], in foods: [Food], strict: Bool = false) -> Food? {
         let text = FoodDatabase.normalize(queries.joined(separator: " "))
         let wantsRaw = text.contains("crud")
         let stop: Set<String> = ["di", "al", "alla", "allo", "con", "e", "in", "il", "la", "lo", "le", "i", "gli", "un", "una", "del", "della", "a"]
         // how it is cooked or served does not make a food a different one: "riso" is "riso basmati cotto", not "gallette di riso"
         let state: Set<String> = ["cotto", "cotta", "cotti", "cotte", "bollito", "bollita", "lessato", "lessata", "intero", "intera",
                                   "fresco", "fresca", "naturale", "bianco", "bianca"]
+        let telling = Set(["salato", "dolce", "ripieno", "farcito", "imbottito", "vapore", "fritto", "gastronomico", "stuffed", "filled", "steamed", "fried"].map(stem))
         var best: (Food, Double)?
         for query in queries where !query.isEmpty {
             let words = FoodDatabase.normalize(query).split(whereSeparator: { !$0.isLetter }).map(String.init)
@@ -305,6 +316,10 @@ enum MealRecognizer {
                 let nameWords = allNameWords.filter { !state.contains($0) || words.contains($0) }
                 guard !nameWords.isEmpty else { continue }
                 let covered = Double(words.filter { w in allNameWords.contains { same($0, w) } }.count) / Double(words.count)
+                if strict {
+                    if covered < 0.5 { continue }
+                    if words.contains(where: { w in telling.contains(stem(w)) && !allNameWords.contains { same($0, w) } }) { continue }
+                }
                 let precision = Double(nameWords.filter { n in words.contains { same($0, n) } }.count) / Double(nameWords.count)
                 // the food the name starts with ("riso …") beats one that only contains it ("gallette di riso")
                 let head = same(firstName, words[0]) ? 0.15 : 0
