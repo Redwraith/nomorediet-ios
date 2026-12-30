@@ -1,5 +1,12 @@
 # Tempra — Novità
 
+## 6.5
+- Apple Watch: tocca un esercizio nella scheda per aprirlo. Vedi le serie fatte e le correggi o elimini, cambi peso, ripetizioni e numero di serie, e puoi iniziare proprio da quello. Durante l'allenamento la scheda è a sinistra (scorri verso destra → "Scheda di oggi").
+- Apple Watch: a fine allenamento sotto il totale c'è tutta la scheda con quello che hai fatto. Si rivede anche dopo aver chiuso, riaprendo Tempra: prima compariva solo "Per oggi è tutto fatto" con 0 serie.
+- Le ripetizioni le conta solo l'Apple Watch: tolto il conteggio con l'iPhone in tasca e con l'anello. "Previsto e fatto" ora si riempie con le serie dell'orologio.
+- Allenamento: al posto di "Torna a quello consigliato" c'è scritto quale giorno tocca oggi.
+- I crash nella diagnostica dicono di quale versione sono.
+
 ## 6.4
 - Apple Watch: un pulsante grande per ogni esercizio. "Inizia A1", fai la serie, "Fine A1"; poi "Inizia A2" e "Fine A2". L'orologio conta solo fra i due tocchi: nel recupero e fra un esercizio e l'altro non conta niente.
 - Durante la serie il pulsante cambia colore. Se ti fermi e dimentichi "Fine", l'orologio vibra e tiene il conteggio fatto fin lì.

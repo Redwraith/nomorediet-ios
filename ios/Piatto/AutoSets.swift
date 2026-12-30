@@ -96,23 +96,7 @@ final class AutoSets: ObservableObject {
 
     // MARK: Session
 
-    /// Sources chosen in Profilo → Anello e occhiali.
-    static var chosen: [SourceKind] {
-        get { (UserDefaults.standard.string(forKey: "sensors.sources") ?? "").split(separator: ",").compactMap { SourceKind(rawValue: String($0)) } }
-        set { UserDefaults.standard.set(newValue.map(\.rawValue).joined(separator: ","), forKey: "sensors.sources") }
-    }
-
-    static func chosenSources() -> [MotionSource] {
-        chosen.compactMap { kind -> MotionSource? in
-            switch kind {
-            case .anello: ColmiRing.shared.paired == nil ? nil : ColmiRing.shared
-            case .iphone: PhoneMotionSource()
-            default: nil
-            }
-        }
-    }
-
-    /// Opening today's session starts counting: there is no button to press.
+    /// The engine on the iPhone: since 6.5 only the simulated session uses it, the real sets are counted by the watch.
     func begin(_ day: WorkoutDay, phase: Progression.Phase, context: ModelContext, sources: [MotionSource], rewards: Bool = true) {
         let slots = AutoPlan.slots(day, phase: phase)
         if running, self.slots.first?.dayName == day.name {
@@ -411,7 +395,7 @@ final class AutoSets: ObservableObject {
     func add(watch set: WatchSet, context: ModelContext) {
         use(context)
         let id = set.id.uuidString
-        if !Self.fromWatch.contains(set.id) { Self.fromWatch.append(set.id) }
+        if set.at == nil, !Self.fromWatch.contains(set.id) { Self.fromWatch.append(set.id) }
         if let old = store.fetch(where: #Predicate<DetectedSet> { $0.uid == id }).first {
             guard old.status != .eliminata else { return }
             if set.deleted { return remove(old) }
@@ -420,12 +404,26 @@ final class AutoSets: ObservableObject {
             return
         }
         let day = set.day, exercise = set.exercise, before = store.detected(on: day)
+        // a set written on the iPhone, corrected from the wrist
+        if let at = set.at {
+            guard let log = fetch(#Predicate { $0.day == day && $0.exercise == exercise }).first(where: { abs($0.createdAt.timeIntervalSince(at)) < 0.01 }) else { return }
+            if set.deleted {
+                context.delete(log)
+                renumber(exercise, day: day)
+            } else {
+                log.reps = set.reps
+                log.kg = set.kg
+            }
+            try? context.save()
+            return WatchLink.shared.refresh()
+        }
         guard !set.deleted, set.reps > 0 else { return }
         // a ring or the iPhone was counting too: one set, with the number the user has seen at the wrist
         if let other = before.last(where: { $0.source != .orologio && $0.status != .eliminata && Self.overlap($0, set.start, set.end) }) {
             other.uid = id
             return correct(other, reps: set.reps)
         }
+        rememberPlan(of: exercise, on: day)
         let logs = fetch(#Predicate { $0.day == day && $0.exercise == exercise })
         let mark = DetectedSet(day: day, exercise: exercise, index: logs.count + 1, source: .orologio)
         fill(mark, set: CountedSet(set), start: set.start, end: set.end, session: "watch-" + day)
@@ -457,6 +455,18 @@ final class AutoSets: ObservableObject {
         mark.status = set.corrected ? .corretta : set.counted == nil || measured ? .confermata : .provvisoria
         store.context.insert(mark)
         if set.corrected { learned(mark) } else { settle(mark) }
+    }
+
+    /// What the session asked for, for "Previsto e fatto": written with its first set.
+    private func rememberPlan(of exercise: String, on day: String) {
+        guard day == DayId.string(clock()), store.fetch(where: #Predicate<SetPlan> { $0.day == day && $0.exercise == exercise }).isEmpty else { return }
+        let phase = Progression.phase(), logs = fetch(nil)
+        guard let slots = WorkoutPlan.days.map({ AutoPlan.slots($0, phase: phase) }).first(where: { $0.contains { $0.exercise.name == exercise } }) else { return }
+        for slot in slots {
+            let e = slot.exercise
+            store.remember(SetPlan(day: day, exercise: e.name, sets: e.sets, minReps: e.minReps, maxReps: e.maxReps,
+                                   kg: LoadAdvisor.start(e, dayName: slot.dayName, logs: logs).kg, rest: slot.rest))
+        }
     }
 
     // MARK: Load and next set

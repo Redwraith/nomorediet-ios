@@ -84,7 +84,7 @@ extension DebugLog: MXMetricManagerSubscriber {
     func didReceive(_ payloads: [MXDiagnosticPayload]) {
         for payload in payloads {
             for crash in payload.crashDiagnostics ?? [] {
-                var text = "Crash"
+                var text = "Crash (versione \(payload.latestApplicationVersion), build \(crash.metaData.applicationBuildVersion))"
                 if let type = crash.exceptionType { text += " tipo \(type)" }
                 if let signal = crash.signal { text += " segnale \(signal)" }
                 if let reason = crash.terminationReason { text += "\n\(reason)" }

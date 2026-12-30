@@ -1,4 +1,4 @@
-import CoreMotion
+import Foundation
 import Foundation
 
 /// Anything that sends accelerations: the ring, the iPhone, a simulator. Callbacks arrive on the main thread.
@@ -56,42 +56,6 @@ enum SensorSupport: String {
         let n = FoodDatabase.normalize(exercise)
         return n.contains("piegament") || n.contains("push-up") || (n.contains("lento") && n.contains("manubr")) ? 1 : 0
     }
-}
-
-/// The iPhone's accelerometer: in a pocket (legs), in an armband, on the weight stack. iOS stops it when the screen
-/// locks, so the session keeps the screen on. Useful today, before any ring.
-final class PhoneMotionSource: MotionSource {
-    let kind = SourceKind.iphone
-    let name = "iPhone"
-    var onSamples: (([MotionSample]) -> Void)?
-    var onProblem: ((String?) -> Void)?
-    private let manager = CMMotionManager()
-    private let queue: OperationQueue = {
-        let q = OperationQueue()
-        q.maxConcurrentOperationCount = 1
-        return q
-    }()
-    /// Only touched on `queue`.
-    private var buffer: [MotionSample] = []
-
-    func start() {
-        guard manager.isAccelerometerAvailable else {
-            onProblem?("Accelerometro non disponibile su questo dispositivo")
-            return
-        }
-        onProblem?(nil)
-        manager.accelerometerUpdateInterval = 1.0 / 50
-        manager.startAccelerometerUpdates(to: queue) { [weak self] data, _ in
-            guard let self, let data else { return }
-            self.buffer.append(MotionSample(t: data.timestamp, x: data.acceleration.x, y: data.acceleration.y, z: data.acceleration.z))
-            guard self.buffer.count >= 25 else { return }
-            let batch = self.buffer
-            self.buffer = []
-            DispatchQueue.main.async { self.onSamples?(batch) }
-        }
-    }
-
-    func stop() { manager.stopAccelerometerUpdates() }
 }
 
 /// A wrist that does the sets it is told to: for the tests and for "Prova senza dispositivi".

@@ -184,7 +184,7 @@ final class NomoredietUITests: XCTestCase {
             bar.buttons.element(boundBy: 0).tap()
             RunLoop.current.run(until: Date().addingTimeInterval(1.2))
         }
-        for inner in ["Prova una serie", "Quanto è preciso", "Previsto e fatto", "Prova una serie"] {
+        for inner in ["Previsto e fatto", "Quanto è preciso", "Previsto e fatto"] {
             let row = app.buttons["profile-sensors"]
             if !row.waitForExistence(timeout: 10) { see("profilo, prima di \(inner)") }
             XCTAssertTrue(row.exists, "manca la riga del Profilo prima di \(inner)")
@@ -203,7 +203,7 @@ final class NomoredietUITests: XCTestCase {
         }
         // from a page inside a page straight to another page of the Profile, as with a second tap on the tab
         app.buttons["profile-sensors"].tap()
-        app.buttons["Prova una serie"].firstMatch.tap()
+        app.buttons["Quanto è preciso"].firstMatch.tap()
         for name in ["Oggi", "Profilo", "Profilo", "Profilo"] {
             app.tabBars.buttons[name].firstMatch.tap()
             RunLoop.current.run(until: Date().addingTimeInterval(1.2))

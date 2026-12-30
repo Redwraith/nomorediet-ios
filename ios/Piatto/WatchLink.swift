@@ -66,6 +66,18 @@ final class WatchLink: NSObject, ObservableObject {
         send()
     }
 
+    /// Sets of a jump set changed at the wrist: the same setting as − and + in the session.
+    func apply(_ edit: WatchSetsEdit) {
+        guard let day = WorkoutPlan.days.first(where: { $0.name == edit.day }) else { return }
+        let now = AutoPlan.slots(day, phase: Progression.phase()).filter { $0.label.prefix { !$0.isNumber } == edit.block }.map(\.exercise.sets).max()
+        guard let now, now != edit.sets else { return }
+        SessionRules.setAdjustment(SessionRules.adjustment(day: edit.day, block: edit.block) + edit.sets - now, day: edit.day, block: edit.block)
+    }
+
+    fileprivate func receive(edit data: Data?) {
+        if let data, let edit = try? JSONDecoder().decode(WatchSetsEdit.self, from: data) { apply(edit) }
+    }
+
     fileprivate func receive(set data: Data?, finished: Bool, asked: Bool) {
         if let data, let set = try? JSONDecoder().decode(WatchSet.self, from: data) {
             AutoSets.shared.add(watch: set, context: AppData.container.mainContext)
@@ -92,8 +104,12 @@ extension WatchLink: WCSessionDelegate {
 
     // DispatchQueue.main keeps the order of arrival: a correction must not come before its set
     private nonisolated func tell(_ info: [String: Any]) {
+        let edit = info[WatchSetsEdit.key] as? Data
         let set = info[WatchSet.key] as? Data, finished = info[WatchSet.finishKey] != nil, asked = info[WatchSet.askKey] != nil
-        DispatchQueue.main.async { MainActor.assumeIsolated { self.receive(set: set, finished: finished, asked: asked) } }
+        DispatchQueue.main.async { MainActor.assumeIsolated {
+            self.receive(edit: edit)
+            self.receive(set: set, finished: finished, asked: asked)
+        } }
     }
 }
 
@@ -103,7 +119,15 @@ extension WatchPlan {
         let phase = Progression.phase()
         let logs = (try? context.fetch(FetchDescriptor<SetLog>(sortBy: [SortDescriptor(\SetLog.createdAt)]))) ?? []
         let done = Dictionary(grouping: logs.filter { $0.day == today }, by: \.exercise)
-        let store = SensorStore.shared
+        let store = SensorStore.shared, marks = store.detected(on: today).filter { $0.status != .eliminata }
+        /// The id the watch gave the set; for one written on the iPhone, always the same id made from its time.
+        func id(_ log: SetLog) -> UUID {
+            let mark = marks.first { $0.exercise == log.exercise && abs($0.logDate.timeIntervalSince(log.createdAt)) < 0.01 }
+            if let uid = mark.flatMap({ UUID(uuidString: $0.uid) }) { return uid }
+            var bits = log.createdAt.timeIntervalSinceReferenceDate.bitPattern, bytes = [UInt8](repeating: 0, count: 16)
+            for i in 0..<8 { bytes[i] = UInt8(truncatingIfNeeded: bits); bits >>= 8 }
+            return NSUUID(uuidBytes: bytes) as UUID
+        }
         let days = WorkoutPlan.days.map { day in
             Day(name: day.name, focus: day.focus, items: AutoPlan.slots(day, phase: phase).map { slot in
                 let e = slot.exercise, mine = done[e.name] ?? []
@@ -112,7 +136,8 @@ extension WatchPlan {
                 return Item(label: slot.label, block: slot.block, name: e.name, range: e.reps, sets: e.sets, target: start.reps, kg: kg,
                             step: AutoProgress.step(for: e.name, kg: kg), rest: slot.rest + UserDefaults.standard.integer(forKey: "rest.extra"),
                             counting: SensorSupport.of(e, source: .orologio).forWatch,
-                            offset: store.profile(e.name, source: .orologio).offset, dropset: e.dropset != nil, done: mine.count)
+                            offset: store.profile(e.name, source: .orologio).offset, dropset: e.dropset != nil, done: mine.count,
+                            log: mine.map { Done(id: id($0), reps: $0.reps, kg: $0.kg, at: $0.createdAt) })
             })
         }
         let pick = UserDefaults.standard.object(forKey: "workout.pick." + today) as? Int

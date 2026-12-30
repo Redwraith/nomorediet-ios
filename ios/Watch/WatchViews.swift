@@ -76,34 +76,32 @@ struct RootView: View {
     }
 }
 
-/// Today's session and one button.
+/// Today's session: one button, and every exercise opens.
 struct HomeView: View {
     @EnvironmentObject private var model: WatchModel
     @EnvironmentObject private var workout: WatchWorkout
 
     var body: some View {
         if let day = workout.day {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(day.name).font(.display(22)).lineLimit(1).minimumScaleFactor(0.6)
-                    Text(day.focus).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Button { model.start() } label: { Label("Inizia", systemImage: "play.fill") }
-                        .buttonStyle(ActionStyle())
-                        .padding(.vertical, 2)
-                    ForEach(day.items) { item in
-                        HStack(alignment: .firstTextBaseline, spacing: 7) {
-                            Badge(text: item.label)
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text(item.name).font(.footnote.weight(.semibold)).lineLimit(2)
-                                Text("\(item.sets) × \(item.range) · \(item.kg.kg) kg").font(.caption2).foregroundStyle(.secondary)
-                            }
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(day.name).font(.display(22)).lineLimit(1).minimumScaleFactor(0.6)
+                        Text(day.focus).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        if workout.isComplete() {
+                            Label("Già fatto oggi", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Steel.straw).padding(.vertical, 2)
+                        } else {
+                            Button { model.start() } label: { Label("Inizia", systemImage: "play.fill") }
+                                .buttonStyle(ActionStyle())
+                                .padding(.vertical, 2)
+                        }
+                        DayList(day: day)
+                        if let days = workout.plan?.days, days.count > 1 {
+                            Button("Un altro giorno") { workout.choose(day: workout.dayIndex + 1) }.font(.footnote)
                         }
                     }
-                    if let days = workout.plan?.days, days.count > 1 {
-                        Button("Un altro giorno") { workout.choose(day: workout.dayIndex + 1) }.font(.footnote)
-                    }
+                    .padding(.horizontal, 4)
                 }
-                .padding(.horizontal, 4)
             }
         } else {
             VStack(spacing: 8) {
@@ -116,12 +114,121 @@ struct HomeView: View {
     }
 }
 
+/// The exercises of the day with what has been done; a tap opens one. Inside a NavigationStack.
+struct DayList: View {
+    var day: WatchPlan.Day
+    /// After "Inizia" on an exercise, to close what was open above the session.
+    var started: () -> Void = {}
+    @EnvironmentObject private var workout: WatchWorkout
+
+    var body: some View {
+        ForEach(day.items) { item in
+            NavigationLink { ItemView(id: item.id, started: started) } label: { row(item) }.buttonStyle(.plain)
+        }
+    }
+
+    private func row(_ item: WatchPlan.Item) -> some View {
+        let sets = workout.sets(of: item), done = workout.done(item)
+        return HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Badge(text: item.label)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.name).font(.footnote.weight(.semibold)).lineLimit(2)
+                Text(sets.isEmpty ? "\(item.sets) × \(item.range) · \(workout.load(item).kg) kg" : sets.map { "\($0.reps)×\($0.kg.kg)" }.joined(separator: "  "))
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            if done > 0 {
+                Text("\(done)/\(item.sets)").font(.caption2.weight(.bold)).monospacedDigit().foregroundStyle(done >= item.sets ? Steel.straw : Steel.accent)
+            } else {
+                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(8)
+        .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .contentShape(Rectangle())
+    }
+}
+
+/// One exercise: the sets done, to correct, and today's load, reps and sets, to change.
+struct ItemView: View {
+    var id: String
+    var started: () -> Void
+    @EnvironmentObject private var model: WatchModel
+    @EnvironmentObject private var workout: WatchWorkout
+    @State private var editing: WatchPlan.Done?
+
+    var body: some View {
+        if let item = workout.day?.items.first(where: { $0.id == id }) {
+            let sets = workout.sets(of: item), kg = workout.load(item), goal = workout.goal(item)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                        Badge(text: item.label)
+                        Text(item.name).font(.footnote.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if !sets.isEmpty {
+                        title("Fatte · tocca per correggere")
+                        ForEach(Array(sets.enumerated()), id: \.element.id) { i, set in
+                            Button { editing = set } label: {
+                                HStack {
+                                    Text("\(i + 1)ª").foregroundStyle(.secondary)
+                                    Text("\(set.reps) × \(set.kg.kg) kg").fontWeight(.bold).monospacedDigit()
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "pencil").foregroundStyle(Steel.accent)
+                                }
+                                .font(.footnote).padding(.horizontal, 10).frame(minHeight: 36)
+                                .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    title("Prossima serie")
+                    stepper(kg.kg, "kg") { workout.change(item, kg: kg + Double($0) * item.step) }
+                    stepper("\(goal)", "rip.") { workout.change(item, goal: goal + $0) }
+                    title("Serie del jump set \(item.set)")
+                    stepper("\(item.sets)", "serie") { workout.change(item, sets: item.sets + $0) }
+                    if workout.phase != .exercise {
+                        Button { started(); model.start(at: item) } label: {
+                            Label(sets.count >= item.sets ? "Una serie in più" : "Fai questo", systemImage: "play.fill")
+                        }
+                        .buttonStyle(ActionStyle()).padding(.top, 4)
+                    }
+                }
+                .padding(.horizontal, 4)
+            }
+            .sheet(item: $editing) { EditView(set: $0, exercise: item.name) }
+        }
+    }
+
+    private func title(_ text: String) -> some View { Text(text).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 2) }
+
+    private func stepper(_ value: String, _ unit: String, _ change: @escaping (Int) -> Void) -> some View {
+        HStack(spacing: 4) {
+            round("minus", "Meno \(unit)") { change(-1) }
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value).font(.display(20)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                Text(unit).font(.caption2).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            round("plus", "Più \(unit)") { change(1) }
+        }
+    }
+
+    private func round(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.body.weight(.bold)).foregroundStyle(Steel.accent)
+                .frame(width: 42, height: 42).background(Color.white.opacity(0.14), in: Circle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(label)
+    }
+}
+
 /// One exercise and one big button: "Inizia A1", then "Fine A1". In between, and only there, the wrist counts.
 struct ExerciseView: View {
     @EnvironmentObject private var workout: WatchWorkout
     @EnvironmentObject private var runner: WorkoutRunner
     @FocusState private var field: Field?
-    @State private var editing = false
+    @State private var editing: WatchPlan.Done?
     enum Field { case reps, kg }
     private var going: Bool { workout.phase == .exercise }
 
@@ -130,7 +237,7 @@ struct ExerciseView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Badge(text: item.label)
-                    Text(going ? "In corso" : "Serie \(workout.number()) di \(item.sets)").font(.footnote.weight(.semibold))
+                    Text(going ? "In corso" : workout.isExtra() ? "Serie in più" : "Serie \(workout.number()) di \(item.sets)").font(.footnote.weight(.semibold))
                         .foregroundStyle(going ? Steel.straw : .secondary)
                     Spacer(minLength: 0)
                     if runner.heart > 0 {
@@ -156,7 +263,7 @@ struct ExerciseView: View {
             .padding(.horizontal, 4)
             .onAppear { field = .kg }
             .onChange(of: item.id) { field = .kg }
-            .sheet(isPresented: $editing) { EditView() }
+            .sheet(item: $editing) { EditView(set: $0, exercise: workout.last?.exercise ?? "") }
         }
     }
 
@@ -167,7 +274,7 @@ struct ExerciseView: View {
             } else if going {
                 Button { workout.cancelSet() } label: { Text("Annulla, non ho iniziato") }.buttonStyle(.plain)
             } else if let last = workout.last {
-                Button { editing = true } label: { Text(workout.missed ? "Non contate: \(last.reps) × \(last.kg.kg) · correggi" : "Ultima: \(last.reps) × \(last.kg.kg) kg · correggi") }
+                Button { editing = last.done } label: { Text(workout.missed ? "Non contate: \(last.reps) × \(last.kg.kg) · correggi" : "Ultima: \(last.reps) × \(last.kg.kg) kg · correggi") }
                     .buttonStyle(.plain).foregroundStyle(workout.missed ? Steel.straw : .secondary)
             } else if item.counting == .no {
                 Text("Qui le ripetizioni le segni tu")
@@ -204,7 +311,7 @@ struct RestView: View {
     var from: Date
     var until: Date
     @EnvironmentObject private var workout: WatchWorkout
-    @State private var editing = false
+    @State private var editing: WatchPlan.Done?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -235,19 +342,21 @@ struct RestView: View {
                 Button { workout.begin() } label: { Label("Inizia \(next.label)", systemImage: "play.fill") }.buttonStyle(BigStyle())
             }
             if let last = workout.last {
-                Button { editing = true } label: {
+                Button { editing = last.done } label: {
                     Text(workout.missed ? "Non contate: \(last.reps) × \(last.kg.kg) · correggi" : "Ultima: \(last.reps) × \(last.kg.kg) kg · correggi").lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .buttonStyle(.plain).font(.caption2).foregroundStyle(workout.missed ? Steel.straw : .secondary).frame(maxWidth: .infinity)
             }
         }
         .padding(.horizontal, 4)
-        .sheet(isPresented: $editing) { EditView() }
+        .sheet(item: $editing) { EditView(set: $0, exercise: workout.last?.exercise ?? "") }
     }
 }
 
-/// The last set, corrected with the crown: the count learns from it.
+/// A set of today, corrected with the crown: the count learns from it.
 struct EditView: View {
+    var set: WatchPlan.Done
+    var exercise: String
     @EnvironmentObject private var workout: WatchWorkout
     @Environment(\.dismiss) private var dismiss
     @State private var reps = 0.0
@@ -257,20 +366,20 @@ struct EditView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
-                Text(workout.last?.exercise ?? "").font(.footnote.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
+                Text(exercise).font(.footnote.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
                 HStack(spacing: 6) {
                     box("\(Int(reps.rounded()))", "rip.", true)
                         .digitalCrownRotation($reps, from: 1, through: 60, by: 1, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
                     box(kg.kg, "kg", false)
                         .digitalCrownRotation($kg, from: 0, through: 400, by: 0.5, sensitivity: .medium, isContinuous: false, isHapticFeedbackEnabled: true)
                 }
-                Button { workout.correctLast(reps: Int(reps.rounded()), kg: (kg * 2).rounded() / 2); dismiss() } label: { Text("Salva") }.buttonStyle(ActionStyle())
-                Button("Non era una serie", role: .destructive) { workout.deleteLast(); dismiss() }.font(.footnote)
+                Button { workout.correct(set.id, reps: Int(reps.rounded()), kg: (kg * 2).rounded() / 2); dismiss() } label: { Text("Salva") }.buttonStyle(ActionStyle())
+                Button("Non era una serie", role: .destructive) { workout.remove(set.id); dismiss() }.font(.footnote)
             }
         }
         .onAppear {
-            reps = Double(workout.last?.reps ?? 10)
-            kg = workout.last?.kg ?? 0
+            reps = Double(set.reps)
+            kg = set.kg
             field = true
         }
     }
@@ -294,39 +403,57 @@ struct ControlsView: View {
     @Binding var page: Int
     @EnvironmentObject private var model: WatchModel
     @EnvironmentObject private var workout: WatchWorkout
+    @State private var list = false
 
     var body: some View {
         VStack(spacing: 8) {
-            Button { workout.skipExercise(); page = 1 } label: { Label("Cambia esercizio", systemImage: "arrow.uturn.right") }
+            Button { list = true } label: { Label("Scheda di oggi", systemImage: "list.bullet") }
+            Button { workout.skipExercise(); page = 1 } label: { Label("Salta esercizio", systemImage: "arrow.uturn.right") }
+                .disabled(workout.phase == .exercise)
             Button(role: .destructive) { page = 1; model.stop() } label: { Label("Fine allenamento", systemImage: "stop.fill") }
         }
         .font(.footnote.weight(.semibold))
+        .sheet(isPresented: $list) {
+            NavigationStack {
+                ScrollView {
+                    if let day = workout.day { VStack(spacing: 6) { DayList(day: day) { list = false; page = 1 } }.padding(.horizontal, 4) }
+                }
+            }
+        }
     }
 }
 
+/// The end: how much, and the whole session to look at again. Each exercise opens and its sets can be corrected.
 struct DoneView: View {
-    @EnvironmentObject private var model: WatchModel
     @EnvironmentObject private var workout: WatchWorkout
     @EnvironmentObject private var runner: WorkoutRunner
 
     var body: some View {
-        let kg = workout.session.reduce(0) { $0 + $1.kg * Double($1.reps) }
-        ScrollView {
-            VStack(spacing: 6) {
-                ZStack {
-                    Circle().trim(from: 0, to: 0.74).stroke(Steel.ring(0.74), style: StrokeStyle(lineWidth: 9, lineCap: .round)).rotationEffect(.degrees(137))
-                    VStack(spacing: 0) {
-                        Text(kg.it()).font(.display(24)).lineLimit(1).minimumScaleFactor(0.5)
-                        Text("kg sollevati").font(.caption2).foregroundStyle(.secondary)
+        let sets = (workout.day?.items ?? []).flatMap { workout.sets(of: $0) }
+        let kg = sets.reduce(0) { $0 + $1.kg * Double($1.reps) }
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 6) {
+                    ZStack {
+                        Circle().trim(from: 0, to: 0.74).stroke(Steel.ring(0.74), style: StrokeStyle(lineWidth: 9, lineCap: .round)).rotationEffect(.degrees(137))
+                        VStack(spacing: 0) {
+                            Text(kg.it()).font(.display(24)).lineLimit(1).minimumScaleFactor(0.5)
+                            Text("kg sollevati").font(.caption2).foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 14)
                     }
-                    .padding(.horizontal, 14)
+                    .frame(width: 104, height: 104).padding(5)
+                    Text(workout.isComplete() ? "Bravo, ce l'hai fatta!" : sets.isEmpty ? "Nessuna serie segnata" : "Allenamento chiuso").font(.headline)
+                    Text("\(sets.count) serie" + (runner.kcal > 0 ? " · \(runner.kcal) kcal" : "")).font(.footnote).foregroundStyle(.secondary)
+                    Button { workout.close() } label: { Text("Fine") }.buttonStyle(ActionStyle())
+                    if let day = workout.day {
+                        Text("La tua scheda").font(.caption2.weight(.semibold)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+                        DayList(day: day).multilineTextAlignment(.leading)
+                    }
                 }
-                .frame(width: 112, height: 112).padding(5)
-                Text(workout.session.isEmpty ? "Per oggi è tutto fatto" : "Bravo, ce l'hai fatta!").font(.headline)
-                Text("\(workout.session.count) serie" + (runner.kcal > 0 ? " · \(runner.kcal) kcal" : "")).font(.footnote).foregroundStyle(.secondary)
-                Button { workout.close() } label: { Text("Fine") }.buttonStyle(ActionStyle())
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 4)
             }
-            .multilineTextAlignment(.center)
         }
     }
 }

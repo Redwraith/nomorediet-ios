@@ -2,6 +2,8 @@
 
 ## 1. Oggi, con il solo iPhone (10 minuti)
 1. Profilo → Anello e occhiali → **Prova senza dispositivi**: vedi il giro completo con un polso simulato. Non scrive niente nella scheda vera.
+> Dalla 6.5 conta solo l'Apple Watch: "Prova una serie" e il conteggio con iPhone e anello non sono più nell'app.
+
 2. **Prova una serie** → Dispositivo iPhone, telefono in una fascia sull'avambraccio o in mano. Premi Inizia, fermo 5 secondi, fai la serie contando a voce, fermo 5 secondi, Fine.
 
 ## 2. Quando arriva l'anello

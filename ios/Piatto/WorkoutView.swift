@@ -32,11 +32,14 @@ struct WorkoutTab: View {
         let days = WorkoutPlan.days
         let index = WorkoutPlan.current(logs: logs.map { (day: $0.day, exercise: $0.exercise) }, pick: pick >= 0 ? pick : nil)
         let next = days.indices.contains(index) ? days[index] : WorkoutPlan.nomoredietDays[0]
+        // the one that comes after the last session done, whatever the arrows show
+        let own = pick >= 0 ? WorkoutPlan.current(logs: logs.map { (day: $0.day, exercise: $0.exercise) }) : index
+        let suggested = days.indices.contains(own) ? days[own] : next
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 16) {
                     if timer.isRunning { RestTimerBanner(timer: timer) }
-                    todayCard(next, index: index, count: days.count)
+                    todayCard(next, suggested: suggested, index: index, count: days.count)
                     LevelStrip()
                     JumpSetHint()
                     tools
@@ -60,6 +63,7 @@ struct WorkoutTab: View {
             .onAppear { plan.migrateToSinglePlan(); openIfAsked(next) }
             .task { await ExerciseCatalog.shared.loadIfNeeded() }
             .onChange(of: app.openWorkout) { _, _ in openIfAsked(next) }
+            .onChange(of: pick) { _, _ in WatchLink.shared.refresh() }
             .sheet(item: $tool) { tool in
                 switch tool {
                 case .timer: TimerSheet().presentationDetents([.medium, .large])
@@ -80,7 +84,7 @@ struct WorkoutTab: View {
     }
 
     /// Today's workout: what it trains, its jump sets and one big button. The arrows go back to a skipped one.
-    private func todayCard(_ day: WorkoutDay, index: Int, count: Int) -> some View {
+    private func todayCard(_ day: WorkoutDay, suggested: WorkoutDay, index: Int, count: Int) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -98,8 +102,8 @@ struct WorkoutTab: View {
             Button { origin = "today"; path = [day] } label: { Label("Inizia", systemImage: "play.fill").frame(maxWidth: .infinity) }
                 .glassProminentButton()
                 .accessibilityIdentifier("workout-start")
-            if pick >= 0 {
-                Button("Torna a quello consigliato") { pick = -1 }.font(.footnote.weight(.semibold)).frame(maxWidth: .infinity)
+            if day.name != suggested.name {
+                Button("Oggi tocca a \(suggested.name): torna lì") { pick = -1 }.font(.footnote.weight(.semibold)).frame(maxWidth: .infinity)
             }
         }
         .padding(18)
@@ -267,7 +271,6 @@ struct WorkoutDayView: View {
     @State private var swaps = 0
     @State private var busy = Equipment.busyNow
     @State private var adaptMessage: String?
-    @ObservedObject private var auto = AutoSets.shared
     @Environment(\.modelContext) private var context
 
     enum Tool: String, Identifiable {
@@ -306,7 +309,6 @@ struct WorkoutDayView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     header(now)
-                    AutoSetsCard(auto: auto)
                     WatchStartRow()
                     ForEach(Array(day.blocks.enumerated()), id: \.element.id) { i, block in
                         SessionBlockCard(block: block, index: i, dayName: day.name, phase: phase, logs: logs, history: history, open: open == block.label,
@@ -316,7 +318,6 @@ struct WorkoutDayView: View {
                     }
                     tools
                     Button {
-                        auto.end()
                         timer.stop()
                         Supplements.workoutFinished()
                         finished = true
@@ -356,16 +357,13 @@ struct WorkoutDayView: View {
             case .busy: ToolSheet(title: "Attrezzi occupati") { equipment }
             }
         }
-        // with a ring or the iPhone chosen in Profilo, opening the session is enough to start counting
         .onAppear {
             if open == nil { open = firstOpen(phase) }
             #if DEBUG
             if UITestSupport.arguments.contains("-finished") { finished = true }
             if UITestSupport.arguments.contains("-rest") { timer.start(seconds: 95, next: "Lat machine presa neutra") }
             #endif
-            if now.done < now.total { auto.begin(day, phase: phase, context: context, sources: AutoSets.chosenSources()) }
         }
-        .onChange(of: swaps) { _, _ in auto.update(day, phase: phase) }
         .sheet(isPresented: $finished) {
             FinishedView(sets: now.done, kg: now.kg)
                 .presentationDetents([.large])
@@ -374,7 +372,6 @@ struct WorkoutDayView: View {
         .onChange(of: now.done) { _, done in
             guard done >= now.total, now.total > 0, !celebrated else { return }
             celebrated = true
-            auto.end()
             timer.stop()
             Supplements.workoutFinished()
             finished = true
@@ -789,6 +786,7 @@ struct SetEditSheet: View {
                     Button("Elimina questa serie", role: .destructive) {
                         AutoSets.shared.deleted(set)
                         context.delete(set)
+                        WatchLink.shared.refresh()
                         dismiss()
                     }
                 }
@@ -803,6 +801,7 @@ struct SetEditSheet: View {
                         if let value = kg.italianDouble { set.kg = value }
                         if let value = Int(reps), value > 0 { set.reps = value }
                         AutoSets.shared.edited(set)
+                        WatchLink.shared.refresh()
                         dismiss()
                     }
                 }

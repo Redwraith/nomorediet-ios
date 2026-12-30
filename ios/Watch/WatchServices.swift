@@ -50,6 +50,7 @@ final class WorkoutRunner: NSObject, ObservableObject {
         guard !running else { return }
         running = true
         problem = nil
+        kcal = 0
         guard HKHealthStore.isHealthDataAvailable() else { return extend() }
         let heartType = HKQuantityType(.heartRate), energy = HKQuantityType(.activeEnergyBurned)
         do {
@@ -150,6 +151,11 @@ final class PhoneLink: NSObject, WCSessionDelegate {
     func send(_ set: WatchSet) {
         guard WCSession.default.activationState == .activated, let data = try? JSONEncoder().encode(set) else { return }
         WCSession.default.transferUserInfo([WatchSet.key: data])
+    }
+
+    func send(_ edit: WatchSetsEdit) {
+        guard WCSession.default.activationState == .activated, let data = try? JSONEncoder().encode(edit) else { return }
+        WCSession.default.transferUserInfo([WatchSetsEdit.key: data])
     }
 
     func finished() {

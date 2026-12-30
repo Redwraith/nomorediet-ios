@@ -1,23 +1,21 @@
 import SwiftData
 import SwiftUI
 
-/// Profilo → Conta le ripetizioni: pair the ring, choose who counts, test sets, precision, history.
+/// Profilo → Conta le ripetizioni: the watch counts; here its precision, the history and the ring's own readings.
 struct SensorsView: View {
     @ObservedObject private var ring = ColmiRing.shared
     @ObservedObject private var store = SensorStore.shared
-    @State private var sources = AutoSets.chosen
+    @ObservedObject private var watch = WatchLink.shared
 
     var body: some View {
         List {
             Section {
-                toggle(.anello, "Conta con l'anello").disabled(ring.paired == nil)
-                toggle(.iphone, "Conta con l'iPhone (tasca, fascia o pacco pesi)")
-            } header: { Text("Conteggio automatico") } footer: {
-                Text("Apri la seduta e inizia: le serie finiscono da sole nella scheda, quelle incerte con un \"?\" da confermare. Con l'iPhone lo schermo resta acceso, perché iOS ferma il sensore quando si blocca.")
+                Label(watch.installed ? "Apple Watch pronto" : "Tempra non è sull'Apple Watch", systemImage: "applewatch.radiowaves.left.and.right")
+            } header: { Text("Conta l'Apple Watch") } footer: {
+                Text("Sull'orologio premi Inizia, fai la serie, premi Fine: arriva qui da sola. L'iPhone puoi lasciarlo nello zaino.")
             }
             ringSection
             Section {
-                NavigationLink { SetTrialView() } label: { Label("Prova una serie", systemImage: "stopwatch") }
                 NavigationLink { AccuracyView() } label: { Label("Quanto è preciso", systemImage: "target") }
                 NavigationLink { PlannedVsDoneView() } label: { Label("Previsto e fatto", systemImage: "list.bullet.rectangle") }
                 NavigationLink { SensorDemoView() } label: { Label("Prova senza dispositivi", systemImage: "play.rectangle") }
@@ -31,14 +29,6 @@ struct SensorsView: View {
         .navigationTitle("Conta le ripetizioni")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if ring.paired != nil { ring.connect() } }
-    }
-
-    private func toggle(_ kind: SourceKind, _ title: String) -> some View {
-        Toggle(title, isOn: Binding(get: { sources.contains(kind) }, set: { on in
-            sources.removeAll { $0 == kind }
-            if on { sources.append(kind) }
-            AutoSets.chosen = sources
-        }))
     }
 
     @ViewBuilder private var ringSection: some View {
@@ -64,144 +54,11 @@ struct SensorsView: View {
                 if let n = ring.lastNight { LabeledContent("Sonno", value: "\(n.asleep / 60) h \(n.asleep % 60) min") }
                 Button("Leggi adesso battito, SpO₂, passi e sonno") { ring.readHealth() }.disabled(ring.state != .collegato)
                 Button("Fai lampeggiare l'anello") { ring.blink() }.disabled(ring.state != .collegato)
-                Button("Dimentica l'anello", role: .destructive) {
-                    ring.forget()
-                    sources.removeAll { $0 == .anello }
-                    AutoSets.chosen = sources
-                }
+                Button("Dimentica l'anello", role: .destructive) { ring.forget() }
             }
         } header: { Text("Anello Colmi") } footer: {
-            Text("Collegamento diretto, senza app né account del produttore. Prima scollegalo da QRing. Battito, SpO₂ e sonno sono indicativi: non sono misure mediche e le calorie continuano a usare Apple Salute. Con bilanciere e manubri pesanti toglilo: può ferire il dito e rompersi.")
+            Text("Collegamento diretto, senza app né account del produttore. Prima scollegalo da QRing. Battito, SpO₂ e sonno sono indicativi: non sono misure mediche e le calorie continuano a usare Apple Salute. Non conta le ripetizioni.")
         }
-    }
-}
-
-/// Records one set whose reps the user declares: the only way to know how precise the count is on this body, with this
-/// device. docs/SENSORI-CALIBRAZIONE.md has the whole procedure.
-@MainActor
-final class SetTrial: ObservableObject {
-    enum Phase: Equatable { case ready, recording, done(found: Int, delimited: Int) }
-    @Published private(set) var phase = Phase.ready
-    @Published private(set) var problem: String?
-    @Published private(set) var seconds = 0
-    private var samples: [MotionSample] = []
-    private var source: MotionSource?
-    private var startedAt = Date.now
-    private var recorder: MotionRecorder?
-
-    func start(_ source: MotionSource, exercise: String) {
-        samples = []
-        seconds = 0
-        startedAt = .now
-        self.source = source
-        let slug = FoodDatabase.normalize(exercise).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: "-")
-        recorder = MotionRecorder(name: "prova-\(startedAt.formatted(.iso8601.timeSeparator(.omitted)))-\(slug)")
-        source.onProblem = { [weak self] text in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.problem = text
-            }
-        }
-        source.onSamples = { [weak self] new in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.samples += new
-                self.recorder?.add(new)
-                self.seconds = Int((self.samples.last?.t ?? 0) - (self.samples.first?.t ?? 0))
-            }
-        }
-        phase = .recording
-        source.start()
-    }
-
-    func stop(exercise: String, declared: Int, mode: String) {
-        guard let source else { return }
-        let store = SensorStore.shared
-        source.stop()
-        source.onSamples = nil
-        source.onProblem = nil
-        var engine = RepEngine()
-        let sets = engine.add(samples) + engine.finish()
-        let best = sets.max { $0.reps < $1.reps }
-        let delimited = RepEngine.count(samples)?.reps ?? 0
-        let session = SensorSession(day: DayId.today, source: source.kind, startedAt: startedAt)
-        session.endedAt = .now
-        session.exercise = exercise
-        session.mode = mode
-        session.declaredReps = declared
-        session.countedReps = best?.reps ?? 0
-        session.samples = samples.count
-        session.hz = recorder?.hz ?? 0
-        session.file = recorder?.url.lastPathComponent ?? ""
-        store.context.insert(session)
-        recorder?.close(source: source.name, exercise: exercise, startedAt: startedAt,
-                        labels: [["esercizio": exercise, "ripetizioni": declared, "modo": mode, "contate": best?.reps ?? 0, "contate_delimitata": delimited]])
-        store.save()
-        if let best { store.learn(origin: session.uid, exercise: exercise, source: source.kind, counted: best.reps, actual: declared) }
-        self.source = nil
-        phase = .done(found: best?.reps ?? 0, delimited: delimited)
-    }
-
-    func again() { phase = .ready }
-}
-
-struct SetTrialView: View {
-    @StateObject private var trial = SetTrial()
-    @State private var exercise = ""
-    @State private var reps = 10
-    @State private var mode = "normale"
-    @State private var kind = SourceKind.iphone
-    @ObservedObject private var auto = AutoSets.shared
-
-    private var names: [String] {
-        var seen = Set<String>()
-        return WorkoutPlan.days.flatMap { $0.blocks.flatMap { $0.exercises.map { ExerciseSwaps.resolved($0).name } } }.filter { seen.insert($0).inserted }
-    }
-
-    var body: some View {
-        Form {
-            if auto.running {
-                Text("C'è una seduta in corso: finiscila prima di fare le prove.").foregroundStyle(.orange)
-            }
-            Section("Cosa stai per fare") {
-                Picker("Esercizio", selection: $exercise) { ForEach(names, id: \.self) { Text($0).tag($0) } }
-                Picker("Ripetizioni", selection: $reps) { ForEach([5, 8, 10, 12, 15], id: \.self) { Text("\($0)").tag($0) } }.pickerStyle(.segmented)
-                Picker("Ritmo", selection: $mode) { ForEach(["normale", "lento", "con pause"], id: \.self) { Text($0).tag($0) } }.pickerStyle(.segmented)
-                Picker("Dispositivo", selection: $kind) {
-                    Text("iPhone").tag(SourceKind.iphone)
-                    if ColmiRing.shared.paired != nil { Text("Anello").tag(SourceKind.anello) }
-                }
-            }
-            Section {
-                switch trial.phase {
-                case .ready:
-                    Button { trial.start(kind == .anello ? ColmiRing.shared : PhoneMotionSource(), exercise: exercise) } label: {
-                        Label("Inizia a registrare", systemImage: "record.circle").frame(maxWidth: .infinity)
-                    }
-                    .disabled(exercise.isEmpty || auto.running)
-                case .recording:
-                    if let problem = trial.problem { Text(problem).foregroundStyle(.orange) }
-                    LabeledContent("Registro", value: "\(trial.seconds) s")
-                    Button { trial.stop(exercise: exercise, declared: reps, mode: mode) } label: {
-                        Label("Fine", systemImage: "stop.circle").frame(maxWidth: .infinity)
-                    }
-                case let .done(found, delimited):
-                    LabeledContent("Fatte", value: "\(reps)")
-                    LabeledContent("Contate da solo", value: found == 0 ? "serie non vista" : "\(found)")
-                    LabeledContent("Contate sapendo inizio e fine", value: "\(delimited)")
-                    Button("Un'altra serie") { trial.again() }
-                }
-            } footer: {
-                Text("Premi Inizia, resta fermo 5 secondi, fai la serie contando a voce, resta fermo altri 5 secondi e premi Fine. Se le ripetizioni vere sono state altre, cambiale sopra prima di premere Fine.")
-            }
-        }
-        .navigationTitle("Prova una serie")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            if exercise.isEmpty { exercise = names.first ?? "" }
-            UIApplication.shared.isIdleTimerDisabled = true
-        }
-        .onDisappear { if !auto.running { UIApplication.shared.isIdleTimerDisabled = false } }
     }
 }
 

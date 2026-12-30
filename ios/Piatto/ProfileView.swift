@@ -26,7 +26,7 @@ struct ProfileTab: View {
                         (.ai, "AI e crediti", FoodAI.hasKey ? "Spesa del mese \(ai.monthCost.it(2)) $" : "Da collegare", "sparkles", ""),
                         (.glasses, "Occhiali smart", GlassesSignature.saved == nil ? "Collega i DPVR in un minuto" : "Collegati", "eyeglasses", ""),
                         (.health, "Salute e Apple Watch", "Passi, battito, sonno e peso", "applewatch", ""),
-                        (.sensors, "Conta le ripetizioni", "Con l'anello o con l'iPhone", "waveform.path", "in prova"),
+                        (.sensors, "Conta le ripetizioni", "Con l'Apple Watch", "waveform.path", "in prova"),
                     ])
                     group([
                         (.gym, "Palestra", GymMonitor.shared.gym?.name ?? "Non impostata", "mappin.and.ellipse", ""),

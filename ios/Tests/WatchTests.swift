@@ -131,7 +131,7 @@ final class WatchWorkoutTests: XCTestCase {
         w.finishSet(now: at(30))
         XCTAssertTrue(w.missed)                     // the reps planned, said clearly
         XCTAssertEqual(w.last?.reps, 10)
-        w.correctLast(reps: 8, kg: 20)
+        w.correct(w.last!.id, reps: 8, kg: 20)
         XCTAssertFalse(w.missed)
     }
 
@@ -197,15 +197,97 @@ final class WatchWorkoutTests: XCTestCase {
         w.start(now: start)
         w.begin(now: start)
         w.finishSet(now: start.addingTimeInterval(40))
-        w.correctLast(reps: 7, kg: 17.5)
+        w.correct(w.last!.id, reps: 7, kg: 17.5)
         XCTAssertEqual(sent.count, 2)
         XCTAssertEqual(sent[1].id, sent[0].id)
         XCTAssertEqual(sent[1].reps, 7)
-        w.deleteLast(now: start.addingTimeInterval(50))
+        w.remove(w.last!.id)
         XCTAssertEqual(sent.last?.deleted, true)
         XCTAssertEqual(w.item?.label, "A1")
         XCTAssertEqual(w.number(now: start.addingTimeInterval(50)), 1)
         XCTAssertTrue(w.session.isEmpty)
+    }
+
+    /// Load, reps and sets changed from the list, before starting.
+    func testTheListChangesTheSession() {
+        let items = [item("A1", 0, "Curl"), item("A2", 0, "Alzate"), item("B1", 1, "Rematore")]
+        let w = workout(items)
+        var edits: [WatchSetsEdit] = []
+        w.onSets = { edits.append($0) }
+        w.change(items[2], kg: 42.5, now: start)
+        w.change(items[2], goal: 7, now: start)
+        w.change(items[0], sets: 3)
+        XCTAssertEqual(edits, [WatchSetsEdit(day: "Giorno 1", block: "A", sets: 3)])
+        XCTAssertEqual(w.day?.items.map(\.sets), [3, 3, 2])
+        w.start(at: w.day?.items[2], now: start)
+        XCTAssertEqual(w.item?.label, "B1")
+        XCTAssertEqual(w.kg, 42.5)
+        XCTAssertEqual(w.reps, 7)
+        w.start(at: w.day?.items[0], now: start)     // in the middle of the session it only moves there
+        XCTAssertEqual(w.item?.label, "A1")
+        w.begin(now: at(5))
+        w.start(at: w.day?.items[1], now: at(6))     // not during a set
+        XCTAssertEqual(w.item?.label, "A1")
+        w.stop()
+        w.start(at: w.day?.items[2], now: at(86400)) // tomorrow the plan speaks again
+        XCTAssertEqual(w.kg, 20)
+    }
+
+    /// Reps turned with the crown before "Inizia" are the goal: they must not hide the count.
+    func testTheGoalDoesNotReplaceTheCount() {
+        let w = workout([item("A1", 0, "Curl")])
+        w.start(now: start)
+        w.set(reps: 15)
+        w.begin(now: start)
+        let signal = SimulatedSignal.signal(sets: [.init(reps: 10)], hz: 50, rest: 30, seed: 2)
+        feed(w, signal.samples)
+        w.finishSet(now: at(signal.samples.last!.t))
+        XCTAssertEqual(Double(w.last?.reps ?? 0), 10, accuracy: 1)
+    }
+
+    /// The defect: the plan finished, and only "0 serie" to see. The sets come back from the iPhone's diary too.
+    func testTheFinishedPlanCanBeSeenAndCorrected() {
+        let old = UUID()
+        var one = item("A1", 0, "Curl", sets: 1), two = item("B1", 1, "Leg press", sets: 1, counting: .no)
+        one.done = 1
+        one.log = [.init(id: old, reps: 9, kg: 20, at: at(-600))]
+        two.log = []
+        let w = workout([one, two])
+        var sent: [WatchSet] = []
+        w.onSend = { sent.append($0) }
+        XCTAssertFalse(w.isComplete(now: start))
+        w.start(now: start)
+        XCTAssertEqual(w.item?.label, "B1")
+        w.begin(now: start)
+        w.finishSet(now: at(60))
+        XCTAssertTrue(w.isComplete(now: at(60)))
+        w.close()
+        func sets(_ i: Int) -> [WatchPlan.Done] { w.sets(of: w.day!.items[i], now: at(60)) }
+        XCTAssertEqual(sets(0).map(\.reps), [9])
+        XCTAssertEqual(sets(1).map(\.reps), [10])
+        w.correct(old, reps: 11, kg: 22.5)
+        XCTAssertEqual(sets(0).map(\.reps), [11])
+        XCTAssertEqual(sent.last?.id, old)
+        XCTAssertEqual(sent.last?.at, at(-600))
+        w.remove(old)
+        XCTAssertTrue(sets(0).isEmpty)
+        XCTAssertEqual(w.done(w.day!.items[0], now: at(60)), 0)
+        XCTAssertFalse(w.isComplete(now: at(60)))
+        // the iPhone confirms the other one: seen once
+        let mine = sets(1)[0]
+        two.done = 1
+        two.log = [mine]
+        w.receive(plan([one, two], known: [mine.id]))
+        XCTAssertEqual(sets(1), [mine])
+        // all done: starting shows the end, choosing an exercise adds a set
+        w.start(now: at(100))
+        XCTAssertEqual(w.phase, .finished)
+        w.start(at: w.day?.items[1], now: at(100))
+        XCTAssertTrue(w.isExtra(now: at(100)))
+        w.begin(now: at(101))
+        w.finishSet(now: at(130))
+        XCTAssertEqual(w.phase, .finished)
+        XCTAssertEqual(w.sets(of: w.day!.items[1], now: at(130)).count, 2)
     }
 
     func testBusyMachine() {
@@ -287,6 +369,35 @@ final class WatchOnTheIPhoneTests: XCTestCase {
         container.mainContext.insert(log)
         auto.add(watch: w, context: container.mainContext)
         XCTAssertEqual(logs.map(\.reps), [11])
+    }
+
+    /// A set written on the iPhone goes to the wrist with an id of its own, and comes back corrected.
+    func testASetOfTheIPhoneCorrectedAtTheWrist() throws {
+        let name = try XCTUnwrap(WatchPlan.current(context: container.mainContext).days.first?.items.first?.name)
+        let log = SetLog(day: DayId.today, exercise: name, index: 1, reps: 10, kg: 15, rir: 2)
+        container.mainContext.insert(log)
+        try container.mainContext.save()
+        func sent() -> WatchPlan.Done? { WatchPlan.current(context: container.mainContext).days.first?.items.first { $0.name == name }?.log?.first }
+        let done = try XCTUnwrap(sent())
+        XCTAssertEqual(done.id, sent()?.id)
+        let copy = try JSONDecoder().decode(WatchPlan.Done.self, from: JSONEncoder().encode(done))
+        var set = WatchSet(id: copy.id, day: DayId.today, exercise: name, reps: 12, kg: 17.5, start: copy.at, end: copy.at, at: copy.at)
+        auto.add(watch: set, context: container.mainContext)
+        XCTAssertEqual(logs.map(\.reps), [12])
+        XCTAssertEqual(logs.first?.kg, 17.5)
+        set.deleted = true
+        auto.add(watch: set, context: container.mainContext)
+        XCTAssertTrue(logs.isEmpty)
+    }
+
+    func testSetsChangedAtTheWrist() throws {
+        let day = try XCTUnwrap(WorkoutPlan.days.first), block = try XCTUnwrap(day.blocks.first).label
+        let before = SessionRules.adjustment(day: day.name, block: block)
+        defer { SessionRules.setAdjustment(before, day: day.name, block: block) }
+        func sets() -> Int? { WatchPlan.current(context: container.mainContext).days.first?.items.filter { $0.set == block }.map(\.sets).max() }
+        let wanted = try XCTUnwrap(sets()) + 1
+        for _ in 0..<2 { WatchLink.shared.apply(WatchSetsEdit(day: day.name, block: block, sets: wanted)) }
+        XCTAssertEqual(sets(), wanted)
     }
 
     func testThePlanForTheWrist() throws {

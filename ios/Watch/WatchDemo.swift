@@ -1,12 +1,12 @@
 #if DEBUG
-import Foundation
+import SwiftUI
 
 /// `-demo -screen exercise`: an invented session, for the pictures of the workflow. Never in the released app.
 @MainActor
 enum WatchDemo {
     static let arguments = ProcessInfo.processInfo.arguments
     static var active: Bool { arguments.contains("-demo") }
-    private static var screen: String {
+    static var screen: String {
         guard let i = arguments.firstIndex(of: "-screen"), i + 1 < arguments.count else { return "home" }
         return arguments[i + 1]
     }
@@ -28,6 +28,7 @@ enum WatchDemo {
 
     static func play(_ workout: WatchWorkout) {
         guard screen != "home" else { return }
+        if screen == "item", let item = workout.day?.items.first { workout.change(item, kg: 28.5) }
         if screen == "live" {
             // the engine itself, on eight reps of a simulated wrist
             let signal = SimulatedSignal.signal(sets: [.init(reps: 8)], hz: 25, rest: 20, seed: 3)
@@ -44,7 +45,20 @@ enum WatchDemo {
             workout.begin(now: .now.addingTimeInterval(Double(k) * 4 - 8))
             workout.finishSet(now: .now.addingTimeInterval(Double(k) * 4 - 6))
         }
-        if screen == "done" { workout.stop() }
+        if ["done", "list", "item"].contains(screen) { workout.stop() }
+    }
+}
+
+/// The parts of the list that a picture of the first screen does not reach.
+struct WatchDemoPage: View {
+    @EnvironmentObject private var workout: WatchWorkout
+
+    var body: some View {
+        if let day = workout.day {
+            NavigationStack {
+                if WatchDemo.screen == "item" { ItemView(id: day.items[0].id) {} } else { ScrollView { DayList(day: day).padding(.horizontal, 4) } }
+            }
+        }
     }
 }
 #endif

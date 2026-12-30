@@ -21,8 +21,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.piatto.ios.watchkitapp
         PRODUCT_NAME: Tempra
-        MARKETING_VERSION: "6.4"
-        CURRENT_PROJECT_VERSION: "69"
+        MARKETING_VERSION: "6.5"
+        CURRENT_PROJECT_VERSION: "70"
         TARGETED_DEVICE_FAMILY: "4"
         SWIFT_VERSION: "5.0"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

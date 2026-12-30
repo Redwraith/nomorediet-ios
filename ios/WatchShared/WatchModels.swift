@@ -9,6 +9,14 @@ struct WatchPlan: Codable, Equatable {
         case no
     }
 
+    /// A set already in the diary, to look at and correct from the wrist.
+    struct Done: Codable, Equatable, Identifiable {
+        var id: UUID
+        var reps: Int
+        var kg: Double
+        var at: Date
+    }
+
     struct Item: Codable, Equatable, Identifiable {
         /// "A1", "B2".
         var label: String
@@ -30,6 +38,10 @@ struct WatchPlan: Codable, Equatable {
         var dropset = false
         /// Sets already in the diary on `date`.
         var done = 0
+        /// Those sets, one by one. nil = an iPhone with an older version.
+        var log: [Done]?
+        /// "A" of "A1".
+        var set: String { String(label.prefix { !$0.isNumber }) }
         var id: String { "\(block)-\(label)-\(name)" }
     }
 
@@ -70,10 +82,22 @@ struct WatchSet: Codable, Equatable, Identifiable {
     /// The user changed the number the watch had counted.
     var corrected = false
     var deleted = false
+    /// When the iPhone wrote it: only for a set of its own diary corrected here.
+    var at: Date?
 
     static let key = "set"
     static let askKey = "ask"
     static let finishKey = "finish"
+}
+
+/// Sets of a jump set changed at the wrist: the number wanted, so arriving twice does no harm.
+struct WatchSetsEdit: Codable, Equatable {
+    var day: String
+    /// "A".
+    var block: String
+    var sets: Int
+
+    static let key = "sets"
 }
 
 extension WatchPlan {
