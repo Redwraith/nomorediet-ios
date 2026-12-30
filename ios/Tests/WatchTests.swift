@@ -34,44 +34,111 @@ final class WatchWorkoutTests: XCTestCase {
         }
     }
 
-    func testAWholeSessionWithoutTouchingTheWatch() {
+    private func at(_ seconds: Double) -> Date { start.addingTimeInterval(seconds) }
+
+    /// "Inizia" just before every set and "Fine" just after, as with a finger.
+    func testAWholeSessionWithTheButton() {
         let w = workout([item("A1", 0, "Curl"), item("A2", 0, "Alzate"), item("B1", 1, "Rematore", sets: 1)])
-        var sent: [WatchSet] = [], rests = 0
+        var sent: [WatchSet] = []
         w.onSend = { sent.append($0) }
-        w.onEvent = { if case .restOver = $0 { rests += 1 } }
         w.start(now: start)
+        XCTAssertEqual(w.phase, .ready)
         let signal = SimulatedSignal.signal(sets: [10, 12, 9, 11, 8].map { .init(reps: $0) }, hz: 50, rest: 40, seed: 7)
-        feed(w, signal.samples)
+        var from = 0.0
+        for truth in signal.truth {
+            feed(w, signal.samples.filter { $0.t > from }, until: truth.start - 2)
+            XCTAssertNotEqual(w.phase, .exercise)
+            w.begin(now: at(truth.start - 2))
+            XCTAssertEqual(w.phase, .exercise)
+            feed(w, signal.samples.filter { $0.t > truth.start - 2 }, until: truth.end + 1.5)
+            w.finishSet(now: at(truth.end + 1.5))
+            from = truth.end + 1.5
+        }
         XCTAssertEqual(sent.map(\.exercise), ["Curl", "Alzate", "Curl", "Alzate", "Rematore"])
         for (set, truth) in zip(sent, signal.truth) {
             XCTAssertEqual(Double(set.reps), Double(truth.reps), accuracy: 1)
+            XCTAssertNotNil(set.counted)
             XCTAssertEqual(set.end.timeIntervalSince(start), truth.end, accuracy: 3)
         }
         XCTAssertEqual(w.phase, .finished)
-        // 40 s between sets: the rest of 90 s is cut short by the next set, nobody has to press anything
-        XCTAssertEqual(rests, 0)
     }
 
-    func testTheButtonTakesTheCountAndThenItIsTheOtherExercise() {
+    /// The defect: the rest had started and the watch went on counting.
+    func testNothingIsCountedOutsideTheTwoTaps() {
+        let w = workout([item("A1", 0, "Curl"), item("B1", 1, "Rematore")])
+        w.start(now: start)
+        let signal = SimulatedSignal.signal(sets: [.init(reps: 10), .init(reps: 12)], hz: 50, rest: 30, seed: 7)
+        // a whole set before "Inizia"
+        feed(w, signal.samples, until: signal.truth[0].end + 15)
+        XCTAssertEqual(w.phase, .ready)
+        XCTAssertNil(w.live)
+        w.begin(now: at(1000))
+        w.finishSet(now: at(1030))
+        guard case .rest = w.phase else { return XCTFail("\(w.phase)") }
+        // and one during the rest
+        feed(w, signal.samples, from: 1031, until: signal.truth[0].end + 15)
+        XCTAssertEqual(w.session.count, 1)
+        XCTAssertNil(w.live)
+        XCTAssertNotEqual(w.phase, .exercise)
+    }
+
+    func testTheOtherExerciseWaitsForItsOwnTap() {
         let w = workout([item("A1", 0, "Curl"), item("A2", 0, "Alzate")])
         w.start(now: start)
-        let signal = SimulatedSignal.signal(sets: [.init(reps: 9)], hz: 50, rest: 30, seed: 2)
-        let pressed = signal.truth[0].end + 1.5
-        feed(w, signal.samples, until: pressed)
-        XCTAssertEqual(Double(w.live ?? 0), 9, accuracy: 1)
-        w.finishSet(now: start.addingTimeInterval(pressed))
-        XCTAssertEqual(Double(w.last?.reps ?? 0), 9, accuracy: 1)
-        XCTAssertNotNil(w.last?.counted)
+        w.finishSet(now: at(1))                     // "Fine" without "Inizia" writes nothing
+        XCTAssertTrue(w.session.isEmpty)
+        w.begin(now: at(2))
+        w.finishSet(now: at(2.5))                   // a double tap does not start and end together
+        XCTAssertEqual(w.phase, .exercise)
+        w.finishSet(now: at(40))
         XCTAssertEqual(w.item?.label, "A2")
-        XCTAssertEqual(w.phase, .exercise)          // no rest inside a jump set
-        // what is left of the same movement does not become another set
-        feed(w, signal.samples.filter { $0.t > pressed })
-        XCTAssertEqual(w.session.count, 1)
+        XCTAssertEqual(w.phase, .ready)             // no rest inside a jump set, but no count either
+        w.begin(now: at(40.5))
+        XCTAssertEqual(w.phase, .ready)
+        w.begin(now: at(50))
+        w.finishSet(now: at(90))
+        XCTAssertEqual(w.phase, .rest(from: at(90), until: at(180)))
+        w.begin(now: at(120))                       // the rest can be cut short
+        XCTAssertEqual(w.phase, .exercise)
+        XCTAssertEqual(w.item?.label, "A1")
+    }
+
+    func testAForgottenFineIsRemembered() {
+        let w = workout([item("A1", 0, "Curl")])
+        var reminders = 0
+        w.onEvent = { if case .stillOpen = $0 { reminders += 1 } }
+        w.start(now: start)
+        w.begin(now: at(0))
+        let signal = SimulatedSignal.signal(sets: [.init(reps: 10)], hz: 50, rest: 40, seed: 2)
+        feed(w, signal.samples)
+        XCTAssertEqual(reminders, 1)
+        XCTAssertEqual(w.phase, .exercise)
+        XCTAssertEqual(Double(w.live ?? 0), 10, accuracy: 1)
+        w.finishSet(now: at(signal.samples.last!.t))
+        XCTAssertEqual(Double(w.last?.reps ?? 0), 10, accuracy: 1)
+        XCTAssertEqual(w.last?.end.timeIntervalSince(start) ?? 0, signal.truth[0].end, accuracy: 3)
+    }
+
+    func testStartedByMistakeAndNotRecognised() {
+        let w = workout([item("A1", 0, "Curl")])
+        w.start(now: start)
+        w.begin(now: at(1))
+        w.cancelSet()
+        XCTAssertEqual(w.phase, .ready)
+        XCTAssertTrue(w.session.isEmpty)
+        w.begin(now: at(5))
+        XCTAssertEqual(w.shownReps, 0)
+        w.finishSet(now: at(30))
+        XCTAssertTrue(w.missed)                     // the reps planned, said clearly
+        XCTAssertEqual(w.last?.reps, 10)
+        w.correctLast(reps: 8, kg: 20)
+        XCTAssertFalse(w.missed)
     }
 
     func testStillHandsAreTyped() {
         let w = workout([item("A1", 0, "Leg press", counting: .no)])
         w.start(now: start)
+        w.begin(now: start)
         let signal = SimulatedSignal.signal(sets: [.init(reps: 10)], hz: 50, rest: 30, seed: 2)
         feed(w, signal.samples)
         XCTAssertTrue(w.session.isEmpty)
@@ -86,16 +153,18 @@ final class WatchWorkoutTests: XCTestCase {
         guard case let .rest(_, until) = w.phase else { return XCTFail("\(w.phase)") }
         XCTAssertEqual(until, start.addingTimeInterval(290))
         w.tick(now: start.addingTimeInterval(289))
-        XCTAssertNotEqual(w.phase, .exercise)
+        XCTAssertNotEqual(w.phase, .ready)
         w.tick(now: start.addingTimeInterval(290))
-        XCTAssertEqual(w.phase, .exercise)
+        XCTAssertEqual(w.phase, .ready)
     }
 
     func testTheOffsetLearnedOnThePhone() {
         let w = workout([item("A1", 0, "Lento", offset: 1)])
         w.start(now: start)
         let signal = SimulatedSignal.signal(sets: [.init(reps: 10)], hz: 50, rest: 30, seed: 2)
+        w.begin(now: start)
         feed(w, signal.samples)
+        w.finishSet(now: start.addingTimeInterval(signal.samples.last!.t))
         XCTAssertEqual(w.last.map { $0.reps - ($0.counted ?? 0) }, 1)
         XCTAssertEqual(w.last?.corrected, false)
     }
@@ -105,6 +174,7 @@ final class WatchWorkoutTests: XCTestCase {
         let items = [item("A1", 0, "Leg press", counting: .no)]
         let w = workout(items)
         w.start(now: start)
+        w.begin(now: start)
         w.finishSet(now: start.addingTimeInterval(60))
         XCTAssertEqual(w.done(items[0], now: start), 1)
         var fresh = items
@@ -115,7 +185,7 @@ final class WatchWorkoutTests: XCTestCase {
         XCTAssertEqual(w.kg, 17.5)
         w.finishSet(now: start.addingTimeInterval(200))
         XCTAssertEqual(w.phase, .rest(from: start.addingTimeInterval(60), until: start.addingTimeInterval(150)))
-        w.skipRest(now: start.addingTimeInterval(200))
+        w.begin(now: start.addingTimeInterval(200))
         w.finishSet(now: start.addingTimeInterval(230))
         XCTAssertEqual(w.phase, .finished)
     }
@@ -125,6 +195,7 @@ final class WatchWorkoutTests: XCTestCase {
         var sent: [WatchSet] = []
         w.onSend = { sent.append($0) }
         w.start(now: start)
+        w.begin(now: start)
         w.finishSet(now: start.addingTimeInterval(40))
         w.correctLast(reps: 7, kg: 17.5)
         XCTAssertEqual(sent.count, 2)
@@ -137,29 +208,12 @@ final class WatchWorkoutTests: XCTestCase {
         XCTAssertTrue(w.session.isEmpty)
     }
 
-    /// The count writes the set while the finger is on its way to the button.
-    func testATapRightAfterTheAutomaticCountIsIgnored() {
-        let w = workout([item("A1", 0, "Curl"), item("A2", 0, "Alzate")])
-        w.start(now: start)
-        let signal = SimulatedSignal.signal(sets: [.init(reps: 10)], hz: 50, rest: 40, seed: 2)
-        var t = 0.0
-        while w.session.isEmpty, t < 120 {
-            let batch = signal.samples.filter { $0.t >= t && $0.t < t + 0.5 }
-            t += 0.5
-            w.add(batch, now: start.addingTimeInterval(t))
-        }
-        XCTAssertEqual(w.session.count, 1)
-        w.finishSet(now: start.addingTimeInterval(t + 1))
-        XCTAssertEqual(w.session.count, 1)
-        w.finishSet(now: start.addingTimeInterval(t + 20))
-        XCTAssertEqual(w.session.count, 2)
-    }
-
     func testBusyMachine() {
         let w = workout([item("A1", 0, "Curl"), item("B1", 1, "Rematore")])
         w.start(now: start)
         w.skipExercise(now: start)
         XCTAssertEqual(w.item?.label, "B1")
+        XCTAssertEqual(w.phase, .ready)
         XCTAssertTrue(w.session.isEmpty)
     }
 }

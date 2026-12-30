@@ -44,7 +44,7 @@ jobs:
           xcrun simctl bootstatus "$DEVICE" -b | tail -n 1
           xcrun simctl install "$DEVICE" build-watch/Build/Products/Debug-watchsimulator/Tempra.app
           mkdir -p shots
-          for screen in home exercise live rest done; do
+          for screen in home ready exercise live rest done; do
             xcrun simctl terminate "$DEVICE" app.piatto.ios.watchkitapp 2>/dev/null || true
             xcrun simctl launch "$DEVICE" app.piatto.ios.watchkitapp -demo -screen $screen -AppleLanguages "(it)" -AppleLocale it_IT
             sleep 7

@@ -58,6 +58,9 @@ struct RepSettings {
     var minReps = 4
     var half = 3                // reps on each side, when there is a pause in the middle
     var minDuration = 6.0       // s
+    var steps = 0.5             // autocorrelation of the magnitude at the rhythm of the steps: above it, this is walking
+    var jolt = 0.1              // g: how much every step has to shake
+    var stride = 1.2            // s: two steps, the slowest rhythm looked for; a rep lasts at least 1.25
 }
 
 struct RepEngine {
@@ -149,7 +152,16 @@ struct RepEngine {
         for k in p.indices { p[k] -= slow[k] * 0.5 }
         let mean = p.reduce(0, +) / Double(p.count)
         guard let found = RepMath.period(p.map { $0 - mean }, fs: Self.fs, max: settings.maxPeriod) else { return false }
-        return found.score >= settings.periodicity && found.seconds >= settings.minPeriod
+        guard found.score >= settings.periodicity, found.seconds >= settings.minPeriod else { return false }
+        return !Self.walking(Array(x[i..<min(x.count, i + w)]), settings)
+    }
+
+    /// Every step shakes the whole body: in the magnitude of the acceleration, which does not depend on how the wrist is
+    /// turned, the rhythm of one step or two is there when walking and not when lifting. Raw samples at 25 Hz.
+    static func walking(_ raw: [SIMD3<Double>], _ s: RepSettings = RepSettings()) -> Bool {
+        let m = RepMath.detrended(RepMath.average(raw.map { simd_length($0) }, width: 3), width: fs)
+        guard (m.reduce(0) { $0 + $1 * $1 } / Double(max(1, m.count))).squareRoot() >= s.jolt else { return false }
+        return (RepMath.period(m, fs: fs, max: s.stride, min: 0.32)?.score ?? 0) >= s.steps
     }
 
     private mutating func ended(at time: Double, all: Bool) -> [CountedSet] {

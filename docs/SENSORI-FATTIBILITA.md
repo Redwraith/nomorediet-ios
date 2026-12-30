@@ -20,6 +20,19 @@ Limiti da sapere:
 - gli 11 allenamenti di prova sono stati riletti cinque volte mentre correggevo tre difetti (polso quasi fermo, pausa a metà serie, regola di apprendimento), sempre decidendo sugli altri 10. Il totale è rimasto fra 84,4% e 85,1%;
 - la pausa a metà serie nel dataset quasi non c'è: funziona in simulazione (2 s di pausa: entro ±1 in tutte le 240 prove), va confermata dal vivo.
 
+
+### Camminare non è una serie (30/12/2026)
+
+Misurato su [WISDM](https://archive.ics.uci.edu/dataset/507) (orologio al polso, 51 persone, tre minuti per attività): lì ogni serie trovata è un errore. Soglie scelte sulle persone pari, risultati sulle 25 dispari. Si ripete con `tools/sensori/valuta_passi.py` o con il workflow "Misura del conteggio".
+
+| Serie inventate all'ora | prima | adesso |
+|---|---|---|
+| cammina | 6,2 (6 persone su 25) | 0 (nessuna) |
+| corre | 18,3 | 3,1 |
+| scale | 32,4 | 15,0 |
+
+Costo, sugli 11 allenamenti di prova di MM-Fit: serie trovate dal 92,9% al 90,1%; il conteggio di quelle trovate non cambia (±1: 91,6% e 90,8%). Sull'orologio il resto lo fa il pulsante: fuori da "Inizia" e "Fine" non si conta niente.
+
 ## Quanti campioni al secondo servono
 
 | Campioni/s | Serie trovate e giuste entro ±1 | Con inizio e fine noti |

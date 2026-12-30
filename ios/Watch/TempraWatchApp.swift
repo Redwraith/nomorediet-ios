@@ -53,7 +53,7 @@ final class WatchModel: ObservableObject {
     func start() {
         guard workout.phase == .idle || workout.phase == .finished else { return }
         workout.start()
-        guard workout.phase == .exercise else { return }
+        guard workout.phase == .ready else { return }
         clock?.invalidate()
         clock = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.workout.tick() }
@@ -83,7 +83,9 @@ final class WatchModel: ObservableObject {
     private func feel(_ event: WatchWorkout.Event) {
         let device = WKInterfaceDevice.current()
         switch event {
-        case .logged(let automatic): device.play(automatic ? .success : .click)
+        case .began: device.play(.start)
+        case .logged: device.play(.stop)
+        case .stillOpen: device.play(.retry)
         case .restOver: device.play(.notification)
         case .finished:
             device.play(.success)

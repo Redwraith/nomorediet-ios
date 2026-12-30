@@ -96,6 +96,19 @@ final class RepEngineTests: XCTestCase {
         XCTAssertEqual(walk.add(steps) + walk.finish(), [])
     }
 
+    /// Walking slowly, one swing of the arm lasts more than 1.25 s and used to look like a rep.
+    func testSlowWalkingIsNotASet() {
+        let samples = (0..<4500).map { k -> MotionSample in
+            let t = Double(k) / 50, a = 0.5 * sin(2 * Double.pi * t / 1.4)
+            return MotionSample(t: t, x: sin(a), y: 0, z: cos(a) + 0.25 * sin(2 * Double.pi * t / 0.7))
+        }
+        var blind = RepSettings()
+        blind.steps = 9
+        var before = RepEngine(settings: blind), now = RepEngine()
+        XCTAssertFalse((before.add(samples) + before.finish()).isEmpty)
+        XCTAssertEqual(now.add(samples) + now.finish(), [])
+    }
+
     func testMemoryStaysSmall() {
         var engine = RepEngine()
         let still = (0..<25 * 1800).map { MotionSample(t: Double($0) / 25, x: 0, y: 0, z: 1) }

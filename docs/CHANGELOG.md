@@ -1,5 +1,12 @@
 # Tempra — Novità
 
+## 6.4
+- Apple Watch: un pulsante grande per ogni esercizio. "Inizia A1", fai la serie, "Fine A1"; poi "Inizia A2" e "Fine A2". L'orologio conta solo fra i due tocchi: nel recupero e fra un esercizio e l'altro non conta niente.
+- Durante la serie il pulsante cambia colore. Se ti fermi e dimentichi "Fine", l'orologio vibra e tiene il conteggio fatto fin lì.
+- Il recupero parte da "Fine" e non si interrompe più da solo; "Inizia" lo chiude prima se sei pronto.
+- Se l'orologio non riconosce le ripetizioni lo dice ("Non contate") e mette quelle previste, da correggere con un tocco.
+- La camminata non è più scambiata per ripetizioni: il motore riconosce il ritmo dei passi (anche per anello e iPhone).
+
 ## 6.3
 - Occhiali: foto con più dettagli. Tempra chiede la qualità "Dettagliata" e la passa all'AI senza ricomprimerla; se gli occhiali non rispondono ripiega su quella di prima. Si cambia in Profilo → Occhiali smart → Qualità della foto. Le parti della foto si chiedono senza attendere conferma, per accorciare il trasferimento.
 - Con le foto piccole l'AI riceve istruzioni in più per non confondere cibi simili (salmone e prosciutto cotto) e dice quando è in dubbio.

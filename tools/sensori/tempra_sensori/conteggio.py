@@ -31,6 +31,9 @@ class Soglie:
     minimo: int = 4            # ripetizioni
     mezza: int = 3             # ripetizioni di ogni metà, quando c'è una pausa in mezzo
     durata: float = 6.0        # s
+    passi: float = 0.5         # autocorrelazione del modulo al ritmo dei passi: sopra, si sta camminando
+    urto: float = 0.1          # g: quanto deve scuotere ogni passo
+    falcata: float = 1.2       # s: due passi, il ritmo più lento cercato; una ripetizione ne dura almeno 1,25
 
 
 @dataclass
@@ -128,6 +131,16 @@ def percentile(s, q):
     p = (len(o) - 1) * q
     i = int(p)
     return float(o[i] + (o[min(i + 1, len(o) - 1)] - o[i]) * (p - i))
+
+
+def cammina(x, s: Soglie = Soglie()) -> bool:
+    """Ogni passo scuote tutto il corpo: nel modulo dell'accelerazione, che non dipende da come è girato il polso, il
+    ritmo di un passo o di due c'è camminando e non c'è sollevando un peso. x è un tratto grezzo a 25 Hz."""
+    m = media_mobile(np.sqrt((x * x).sum(1)), 3)
+    m = m - media_mobile(m, FS)
+    if np.sqrt((m * m).mean()) < s.urto:
+        return False
+    return periodo(m, FS, s.falcata, 0.32)[1] >= s.passi
 
 
 # ---------------------------------------------------------------- serie già delimitata
@@ -238,7 +251,9 @@ class Motore:
         p = l @ asse(l)
         p = p - media_mobile(p, 3 * FS) * 0.5
         T, q = periodo(p - p.mean(), FS, s.t_max)
-        return T is not None and q >= s.periodicita and s.t_min <= T
+        if T is None or q < s.periodicita or T < s.t_min:
+            return False
+        return not cammina(self.x[i:i + W], s)
 
     def _finite(self, ora, tutto) -> list[Serie]:
         out = []

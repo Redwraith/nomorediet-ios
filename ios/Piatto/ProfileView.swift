@@ -234,7 +234,7 @@ struct HealthSettingsView: View {
             }
             if watch.installed {
                 Section { Label("Tempra è sull'orologio", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.accent) } footer: {
-                    Text("La scheda arriva lì da sola. In palestra premi Inizia sull'orologio: conta le ripetizioni, fa partire il recupero e scrive le serie qui.")
+                    Text("La scheda arriva lì da sola. In palestra, per ogni esercizio, premi Inizia e poi Fine sull'orologio: conta solo in mezzo, fa partire il recupero e scrive le serie qui.")
                 }
             }
         }

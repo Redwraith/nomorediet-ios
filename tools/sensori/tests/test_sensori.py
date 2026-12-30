@@ -61,6 +61,15 @@ class Conteggio(unittest.TestCase):
         a = 0.35 * np.sin(2 * np.pi * 0.95 * s)
         self.assertEqual(trova_serie(s, np.stack([np.sin(a), 0 * s, np.cos(a) + 0.15 * np.sin(2 * np.pi * 1.9 * s)], 1)), [])
 
+    def test_camminata_lenta_con_le_braccia_che_oscillano(self):
+        # il difetto: a passo lento un'oscillazione del braccio dura più di 1,25 s e sembrava una ripetizione
+        from tempra_sensori.conteggio import Soglie
+        t = np.arange(0, 90, 1 / 50)
+        a, passo = 0.5 * np.sin(2 * np.pi * t / 1.4), 0.25 * np.sin(2 * np.pi * t / 0.7)
+        x = np.stack([np.sin(a), 0 * t, np.cos(a) + passo], 1)
+        self.assertTrue(trova_serie(t, x, Soglie(passi=9)))
+        self.assertEqual(trova_serie(t, x), [])
+
     def test_l_orientamento_del_sensore_non_conta(self):
         t, x, _ = polso([(10, 3, 0)])
         q, _ = np.linalg.qr(np.random.default_rng(5).normal(size=(3, 3)))

@@ -33,13 +33,17 @@ enum WatchDemo {
             let signal = SimulatedSignal.signal(sets: [.init(reps: 8)], hz: 25, rest: 20, seed: 3)
             let until = signal.truth[0].end + 0.5, begin = Date.now.addingTimeInterval(-until)
             workout.start(now: begin)
+            workout.begin(now: begin)
             workout.add(signal.samples.filter { $0.t < until })
             return
         }
         workout.start()
-        guard screen != "exercise" else { return }
-        workout.finishSet()
-        workout.finishSet(now: .now.addingTimeInterval(2))
+        guard screen != "ready" else { return }
+        guard screen != "exercise" else { return workout.begin() }
+        for k in 0..<2 {
+            workout.begin(now: .now.addingTimeInterval(Double(k) * 4 - 8))
+            workout.finishSet(now: .now.addingTimeInterval(Double(k) * 4 - 6))
+        }
         if screen == "done" { workout.stop() }
     }
 }

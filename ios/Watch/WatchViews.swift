@@ -32,6 +32,20 @@ struct ActionStyle: ButtonStyle {
     }
 }
 
+/// Hit without looking, with a dumbbell in the other hand. While the set goes on it changes colour.
+struct BigStyle: ButtonStyle {
+    var going = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.title3.weight(.heavy)).foregroundStyle(going ? Color.black : .white)
+            .frame(maxWidth: .infinity, minHeight: 58, maxHeight: 76)
+            .background(going ? AnyShapeStyle(Steel.straw) : AnyShapeStyle(Steel.action), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .contentShape(Rectangle())
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(.spring(response: 0.2, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
 struct Badge: View {
     var text: String
     var body: some View {
@@ -49,7 +63,7 @@ struct RootView: View {
         switch workout.phase {
         case .idle: HomeView()
         case .finished: DoneView()
-        case .exercise, .rest:
+        case .ready, .exercise, .rest:
             TabView(selection: $page) {
                 ControlsView(page: $page).tag(0)
                 Group {
@@ -102,36 +116,41 @@ struct HomeView: View {
     }
 }
 
-/// The set being done: reps counted by the wrist, load with the crown, one button.
+/// One exercise and one big button: "Inizia A1", then "Fine A1". In between, and only there, the wrist counts.
 struct ExerciseView: View {
     @EnvironmentObject private var workout: WatchWorkout
     @EnvironmentObject private var runner: WorkoutRunner
     @FocusState private var field: Field?
     @State private var editing = false
     enum Field { case reps, kg }
+    private var going: Bool { workout.phase == .exercise }
 
     var body: some View {
         if let item = workout.item {
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Badge(text: item.label)
-                    Text("Serie \(workout.number()) di \(item.sets)").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(going ? "In corso" : "Serie \(workout.number()) di \(item.sets)").font(.footnote.weight(.semibold))
+                        .foregroundStyle(going ? Steel.straw : .secondary)
                     Spacer(minLength: 0)
                     if runner.heart > 0 {
                         Label("\(runner.heart)", systemImage: "heart.fill").font(.caption2.monospacedDigit()).foregroundStyle(.red).labelStyle(.titleAndIcon)
                     }
                 }
-                Text(item.name).font(.headline).lineLimit(2).minimumScaleFactor(0.75).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
+                Text(item.name).font(.footnote.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
                 HStack(spacing: 6) {
-                    pill(.reps, "\(workout.shownReps)", workout.live != nil ? "conto" : "rip.")
+                    pill(.reps, "\(workout.shownReps)", going && item.counting != .no ? "conto" : "rip.")
                         .digitalCrownRotation(Binding(get: { Double(workout.shownReps) }, set: { workout.set(reps: Int($0.rounded())) }),
-                                              from: 1, through: 60, by: 1, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
+                                              from: 0, through: 60, by: 1, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
                     pill(.kg, workout.kg.kg, "kg")
                         .digitalCrownRotation(Binding(get: { workout.kg }, set: { workout.set(kg: ($0 / item.step).rounded() * item.step) }),
                                               from: 0, through: 400, by: item.step, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
                 }
-                Button { workout.finishSet() } label: { Text("Fatta") }.buttonStyle(ActionStyle())
+                if going {
+                    Button { workout.finishSet() } label: { Label("Fine \(item.label)", systemImage: "stop.fill") }.buttonStyle(BigStyle(going: true))
+                } else {
+                    Button { workout.begin() } label: { Label("Inizia \(item.label)", systemImage: "play.fill") }.buttonStyle(BigStyle())
+                }
                 foot(item)
             }
             .padding(.horizontal, 4)
@@ -143,21 +162,26 @@ struct ExerciseView: View {
 
     @ViewBuilder private func foot(_ item: WatchPlan.Item) -> some View {
         Group {
-            if let last = workout.last {
-                Button { editing = true } label: { Text("Ultima: \(last.reps) × \(last.kg.kg) kg · correggi").lineLimit(1).minimumScaleFactor(0.7) }
-                    .buttonStyle(.plain)
+            if going, workout.live != nil || item.counting == .no {
+                Text(item.counting == .no ? "Le ripetizioni le segni tu" : "Premi Fine all'ultima ripetizione")
+            } else if going {
+                Button { workout.cancelSet() } label: { Text("Annulla, non ho iniziato") }.buttonStyle(.plain)
+            } else if let last = workout.last {
+                Button { editing = true } label: { Text(workout.missed ? "Non contate: \(last.reps) × \(last.kg.kg) · correggi" : "Ultima: \(last.reps) × \(last.kg.kg) kg · correggi") }
+                    .buttonStyle(.plain).foregroundStyle(workout.missed ? Steel.straw : .secondary)
             } else if item.counting == .no {
-                Text("Qui le ripetizioni le segni tu").lineLimit(1).minimumScaleFactor(0.7)
+                Text("Qui le ripetizioni le segni tu")
             } else {
-                Text(runner.problem ?? "Le ripetizioni le conto io").lineLimit(runner.problem == nil ? 1 : 3).minimumScaleFactor(0.7)
+                Text(runner.problem ?? "Conto solo fra Inizia e Fine")
             }
         }
+        .lineLimit(1).minimumScaleFactor(0.7)
         .font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity)
     }
 
     /// Tap it, then turn the crown.
     private func pill(_ id: Field, _ value: String, _ unit: String) -> some View {
-        let counting = id == .reps && workout.live != nil
+        let counting = id == .reps && going && workout.item?.counting != .no
         return HStack(alignment: .firstTextBaseline, spacing: 3) {
             Text(value).font(.display(32)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText())
                 .foregroundStyle(counting ? Steel.straw : .white)
@@ -175,7 +199,7 @@ struct ExerciseView: View {
     }
 }
 
-/// The rest runs down by itself; a tap on the wrist when it is over.
+/// The rest runs down by itself; a tap on the wrist when it is over. The next set starts only with its button.
 struct RestView: View {
     var from: Date
     var until: Date
@@ -183,52 +207,42 @@ struct RestView: View {
     @State private var editing = false
 
     var body: some View {
-        VStack(spacing: 6) {
-            if let next = workout.item {
-                VStack(spacing: 0) {
-                    Text("Poi \(next.label)").font(.caption2).foregroundStyle(.secondary)
-                    Text(next.name).font(.footnote.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)
-                }
-            }
-            ZStack {
-                TimelineView(.periodic(from: .now, by: 1)) { time in
-                    let left = max(0, min(1, until.timeIntervalSince(time.date) / max(1, until.timeIntervalSince(from))))
-                    ZStack {
-                        Circle().stroke(Color.white.opacity(0.12), lineWidth: 8)
-                        Circle().trim(from: 0, to: left).stroke(Steel.ring(1), style: StrokeStyle(lineWidth: 8, lineCap: .round)).rotationEffect(.degrees(-90))
-                            .animation(.linear(duration: 1), value: left)
-                    }
-                }
-                VStack(spacing: 2) {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Recupero").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                     if until > .now {
-                        Text(timerInterval: Date.now...until, countsDown: true).font(.display(26)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-                            .multilineTextAlignment(.center)
-                    }
-                    if let last = workout.last {
-                        Button { editing = true } label: { Text("\(last.reps) × \(last.kg.kg)").font(.caption2.weight(.semibold)).foregroundStyle(Steel.accent) }
-                            .buttonStyle(.plain).accessibilityLabel("Correggi l'ultima serie")
+                        Text(timerInterval: Date.now...until, countsDown: true).font(.display(32)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                     }
                 }
-                .padding(.horizontal, 14)
+                Spacer(minLength: 0)
+                Button { workout.addRest(15) } label: {
+                    Text("+15").font(.footnote.weight(.bold)).foregroundStyle(Steel.accent)
+                        .frame(width: 42, height: 42).background(Color.white.opacity(0.14), in: Circle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("Aggiungi 15 secondi")
             }
-            .aspectRatio(1, contentMode: .fit)
-            .padding(4)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            TimelineView(.periodic(from: .now, by: 1)) { time in
+                let left = max(0, min(1, until.timeIntervalSince(time.date) / max(1, until.timeIntervalSince(from))))
+                Capsule().fill(Color.white.opacity(0.12)).frame(height: 6)
+                    .overlay { Capsule().fill(Steel.action).scaleEffect(x: left, anchor: .leading).animation(.linear(duration: 1), value: left) }
+                    .clipShape(Capsule())
+            }
+            .frame(height: 6)
+            if let next = workout.item {
+                Text("Poi \(next.label) · \(next.name)").font(.footnote.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+                Button { workout.begin() } label: { Label("Inizia \(next.label)", systemImage: "play.fill") }.buttonStyle(BigStyle())
+            }
+            if let last = workout.last {
+                Button { editing = true } label: {
+                    Text(workout.missed ? "Non contate: \(last.reps) × \(last.kg.kg) · correggi" : "Ultima: \(last.reps) × \(last.kg.kg) kg · correggi").lineLimit(1).minimumScaleFactor(0.7)
+                }
+                .buttonStyle(.plain).font(.caption2).foregroundStyle(workout.missed ? Steel.straw : .secondary).frame(maxWidth: .infinity)
+            }
         }
         .padding(.horizontal, 4)
-        // in the corners the ring leaves free
-        .overlay(alignment: .bottomLeading) { corner("+15") { workout.addRest(15) }.accessibilityLabel("Aggiungi 15 secondi") }
-        .overlay(alignment: .bottomTrailing) { corner(nil) { workout.skipRest() }.accessibilityLabel("Salta il recupero") }
         .sheet(isPresented: $editing) { EditView() }
-    }
-
-    private func corner(_ text: String?, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Group { if let text { Text(text) } else { Image(systemName: "forward.fill") } }
-                .font(.footnote.weight(.bold)).foregroundStyle(Steel.accent)
-                .frame(width: 42, height: 42).background(Color.white.opacity(0.14), in: Circle())
-        }
-        .buttonStyle(.plain)
     }
 }
 

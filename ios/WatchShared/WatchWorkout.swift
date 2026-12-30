@@ -9,14 +9,20 @@ import Combine
 final class WatchWorkout: ObservableObject {
     enum Phase: Equatable {
         case idle
+        /// The exercise is on screen and waits for "Inizia": nothing is counted.
+        case ready
+        /// Between "Inizia" and "Fine": the only moment when reps are counted.
         case exercise
         case rest(from: Date, until: Date)
         case finished
     }
 
     enum Event {
-        /// A set has been written, pressed or counted by itself.
-        case logged(automatic: Bool)
+        case began
+        /// A set has been written.
+        case logged
+        /// The reps have stopped for a while and "Fine" has not been pressed.
+        case stillOpen
         case restOver, finished
     }
 
@@ -29,6 +35,8 @@ final class WatchWorkout: ObservableObject {
     @Published private(set) var reps = 0
     @Published private(set) var kg = 0.0
     @Published private(set) var last: WatchSet?
+    /// The last set was to be counted and no reps were recognised: it has the reps planned, to be checked.
+    @Published private(set) var missed = false
     /// Sets of this session, for the last screen.
     @Published private(set) var session: [WatchSet] = []
 
@@ -43,9 +51,11 @@ final class WatchWorkout: ObservableObject {
     /// The user has set the reps by hand: the count does not overwrite them.
     private var typed = false
     private var loads: [String: Double] = [:]
-    private var exerciseSince = Date.distantPast
+    private var began = Date.distantPast
+    /// The same button starts and ends: a double tap must not do both.
     private var lockedUntil = Date.distantPast
-    private var lastEnd = Date.distantPast
+    /// Sets the engine has closed since "Inizia".
+    private var heard: [CountedSet] = []
     private var lastLook = 0.0
     private let defaults: UserDefaults?
 
@@ -105,25 +115,23 @@ final class WatchWorkout: ObservableObject {
         guard phase == .idle || phase == .finished else { return }
         session = []
         last = nil
+        missed = false
         loads = [:]
-        lastEnd = now
-        engine = RepEngine()
-        lastLook = 0
+        lockedUntil = .distantPast
         guard let first = next(after: nil, now: now) else {
             phase = .finished
             return
         }
-        prepare(first, now: now)
-        phase = .exercise
+        prepare(first)
+        phase = .ready
     }
 
-    private func prepare(_ new: WatchPlan.Item, now: Date) {
+    private func prepare(_ new: WatchPlan.Item) {
         item = new
         reps = new.target
         kg = loads[new.name] ?? new.kg
         typed = false
         live = nil
-        exerciseSince = now
     }
 
     /// Set number shown: "Serie 2 di 3".
@@ -140,46 +148,64 @@ final class WatchWorkout: ObservableObject {
         loads[item.name] = kg
     }
 
-    /// What the big number shows: the count while it is running, else the reps to do or those just typed.
-    var shownReps: Int { typed ? reps : live ?? reps }
-
-    /// "Fatta".
-    func finishSet(now: Date = .now) {
-        // the watch has just written this set by itself: the tap was meant for that one
-        guard phase == .exercise, let item, now >= lockedUntil else { return }
-        let length = engine.now
-        let found = item.counting == .no ? nil : engine.finish().last { now.addingTimeInterval($0.start - length) >= lastEnd }
-        engine = RepEngine()
-        lastLook = 0
-        if let found {
-            write(item, found: found, start: now.addingTimeInterval(found.start - length), end: now, automatic: false, now: now)
-        } else {
-            write(item, found: nil, start: max(exerciseSince, now.addingTimeInterval(-90)), end: now, automatic: false, now: now)
-        }
+    /// What the big number shows: the count of the set being done, else the reps to do or those just typed.
+    var shownReps: Int {
+        if typed || phase != .exercise || item?.counting == .no { return reps }
+        return live ?? 0
     }
 
-    /// Accelerations of the wrist. A set that ends is written by itself.
+    /// "Inizia A1": from here the wrist counts, and only until "Fine".
+    func begin(now: Date = .now) {
+        guard now >= lockedUntil else { return }
+        switch phase {
+        case .ready, .rest: break
+        case .idle, .exercise, .finished: return
+        }
+        engine = RepEngine()
+        heard = []
+        lastLook = 0
+        live = nil
+        began = now
+        lockedUntil = now.addingTimeInterval(1)
+        phase = .exercise
+        onEvent(.began)
+    }
+
+    /// Pressed by mistake: nothing is written.
+    func cancelSet() {
+        guard phase == .exercise else { return }
+        live = nil
+        phase = .ready
+    }
+
+    /// "Fine A1".
+    func finishSet(now: Date = .now) {
+        guard phase == .exercise, let item, now >= lockedUntil else { return }
+        let length = engine.now
+        // in between there may be a gesture that looked like a set: the real one has more reps
+        let found = item.counting == .no ? nil : (heard + engine.finish()).max { $0.reps < $1.reps }
+        write(item, found: found, start: found.map { now.addingTimeInterval($0.start - length) } ?? began, now: now)
+    }
+
+    /// Accelerations of the wrist. Outside a set they are thrown away: resting and walking about are nobody's reps.
     func add(_ samples: [MotionSample], now: Date = .now) {
-        guard phase != .idle, phase != .finished else { return }
-        let sets = engine.add(samples)
-        for found in sets {
-            guard let item, item.counting != .no, phase != .finished else { continue }
-            let start = now.addingTimeInterval(found.start - engine.now), end = now.addingTimeInterval(found.end - engine.now)
-            guard start >= lastEnd else { continue }
-            write(item, found: found, start: start, end: end, automatic: true, now: now)
+        guard phase == .exercise, let item, item.counting != .no else { return }
+        let ended = engine.add(samples)
+        if !ended.isEmpty {
+            // still for a while after the last rep: the set stays open until "Fine", with a reminder
+            if heard.isEmpty { onEvent(.stillOpen) }
+            heard += ended
         }
         guard engine.now - lastLook >= 1 else { return }
         lastLook = engine.now
-        let seen = item?.counting == .no ? nil : engine.current()
-        let mine = seen.flatMap { now.addingTimeInterval($0.start - engine.now) >= lastEnd ? $0.reps : nil }
-        // the first set after the rest has started: no need to press anything
-        if mine != nil, case .rest = phase { phase = .exercise }
-        let shown = mine.map { max(1, $0 + (item?.offset ?? 0)) }
+        guard let most = (heard + [engine.current()].compactMap { $0 }).map(\.reps).max() else { return }
+        let shown = max(1, most + item.offset)
         if shown != live { live = shown }
     }
 
-    private func write(_ item: WatchPlan.Item, found: CountedSet?, start: Date, end: Date, automatic: Bool, now: Date) {
+    private func write(_ item: WatchPlan.Item, found: CountedSet?, start: Date, now: Date) {
         let counted = found.map { max(1, $0.reps + item.offset) }
+        let end = found.map { min(now, start.addingTimeInterval($0.end - $0.start)) } ?? now
         var set = WatchSet(day: WatchPlan.dayId(now), exercise: item.name, reps: typed ? reps : counted ?? reps, kg: kg, start: start, end: end)
         if let found {
             set.counted = found.reps
@@ -188,11 +214,12 @@ final class WatchWorkout: ObservableObject {
             set.times = found.times.map { $0 - found.start }
             set.corrected = typed && reps != counted
         }
+        missed = found == nil && !typed && item.counting != .no
         outbox.append(set)
         session.append(set)
         last = set
-        lastEnd = end
-        lockedUntil = automatic ? now.addingTimeInterval(3) : now.addingTimeInterval(1)
+        lockedUntil = now.addingTimeInterval(1)
+        live = nil
         save()
         onSend(set)
 
@@ -200,30 +227,21 @@ final class WatchWorkout: ObservableObject {
         let round = done(item, now: now)
         let roundOver = block.allSatisfy { done($0, now: now) >= min(round, $0.sets) }
         guard let following = next(after: item, now: now) else {
-            live = nil
             phase = .finished
             onEvent(.finished)
             return
         }
-        prepare(following, now: now)
-        let until = end.addingTimeInterval(Double(item.rest))
-        // inside a jump set there is no rest: straight to the other exercise
-        phase = roundOver && until > now.addingTimeInterval(3) ? .rest(from: end, until: until) : .exercise
-        onEvent(.logged(automatic: automatic))
+        prepare(following)
+        // inside a jump set there is no rest: the other exercise waits for its own "Inizia"
+        phase = roundOver && item.rest > 0 ? .rest(from: now, until: now.addingTimeInterval(Double(item.rest))) : .ready
+        onEvent(.logged)
     }
 
     /// Once a second.
     func tick(now: Date = .now) {
         guard case let .rest(_, until) = phase, now >= until else { return }
-        phase = .exercise
-        exerciseSince = now
+        phase = .ready
         onEvent(.restOver)
-    }
-
-    func skipRest(now: Date = .now) {
-        guard case .rest = phase else { return }
-        phase = .exercise
-        exerciseSince = now
     }
 
     func addRest(_ seconds: Double) {
@@ -236,8 +254,8 @@ final class WatchWorkout: ObservableObject {
         guard let items = day?.items, let item, let i = items.firstIndex(where: { $0.id == item.id }) else { return }
         let order = items[(i + 1)...] + items[..<i]
         guard let other = order.first(where: { done($0, now: now) < $0.sets }) else { return }
-        prepare(other, now: now)
-        phase = .exercise
+        prepare(other)
+        phase = .ready
     }
 
     func stop() {
@@ -265,6 +283,7 @@ final class WatchWorkout: ObservableObject {
         }
         replace(set)
         last = set
+        missed = false
     }
 
     /// There was no set: back to that exercise.
@@ -274,11 +293,12 @@ final class WatchWorkout: ObservableObject {
         replace(set)
         session.removeAll { $0.id == set.id }
         last = nil
+        missed = false
         // the iPhone had already written it: one less until its next plan
         if let known = plan?.known, known.contains(set.id) { uncount(set.exercise) }
         if let back = day?.items.first(where: { $0.name == set.exercise }) {
-            prepare(back, now: now)
-            phase = .exercise
+            prepare(back)
+            phase = .ready
         }
     }
 

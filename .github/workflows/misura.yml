@@ -1,0 +1,33 @@
+name: Misura del conteggio
+
+# Su dati pubblici veri (MM-Fit e WISDM), che restano sul runner: solo a mano o su rami "misura-*".
+on:
+  workflow_dispatch:
+  push:
+    branches: ["misura-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  misura:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: tools/sensori
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: |
+          pip install -q numpy
+          mkdir -p /tmp/w /tmp/m
+          (cd /tmp/w && curl -sSL -o a.zip "https://archive.ics.uci.edu/static/public/507/wisdm+smartphone+and+smartwatch+activity+and+biometrics+dataset.zip" && unzip -q a.zip && unzip -q wisdm-dataset.zip "*/raw/watch/accel/*") &
+          (cd /tmp/m && curl -sS -o a.zip https://s3.eu-west-2.amazonaws.com/vradu.uk/mm-fit.zip && unzip -qj a.zip "*_sw_l_acc.npy" "*_sw_r_acc.npy" "*_labels.csv" && rm a.zip) &
+          wait
+      - run: |
+          python valuta_passi.py /tmp/w | sed 's/^/@@ /' &
+          python valuta_mmfit.py /tmp/m --insieme messa_a_punto --hz 25 | sed 's/^/@@ messa a punto: /' &
+          python valuta_mmfit.py /tmp/m --insieme prova --hz 25 | sed 's/^/@@ prova: /' &
+          wait
