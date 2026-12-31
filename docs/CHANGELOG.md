@@ -1,5 +1,10 @@
 # Tempra — Novità
 
+## 6.7
+- Apple Watch: le modifiche alla scheda fatte sull'iPhone (esercizi aggiunti, tolti, cambiati o spostati, serie, ripetizioni, recupero) partono appena le salvi. Prima partivano solo uscendo dall'app o segnando una serie.
+- Apple Watch: quando riapri Tempra al polso, chiede all'iPhone la scheda aggiornata.
+- Se cambi la scheda durante l'allenamento, l'orologio passa all'esercizio nuovo; una serie già iniziata si finisce normalmente.
+
 ## 6.6
 - Tempra non parla più, mai: tolta la voce del coach, delle ripetizioni e di "Voce dell'app" in Profilo. Puoi sempre dettare tu con il microfono.
 - Occhiali: i comandi rapidi per scattare e per leggere le foto non danno più una risposta letta da Siri. Il risultato arriva come notifica senza suono.

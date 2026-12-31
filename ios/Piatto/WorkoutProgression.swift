@@ -337,6 +337,7 @@ enum ExerciseSwaps {
             defaults.removeObject(forKey: key(original, day: day))
             if always { defaults.removeObject(forKey: alwaysKey(original)) }
         }
+        PlanStore.tellChanged()
     }
 
     /// The exercise chosen for good in place of `original`, if any.

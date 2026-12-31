@@ -13,10 +13,16 @@ final class WatchLink: NSObject, ObservableObject {
     @Published private(set) var message: String?
     private var sent: Data?
     private var scheduled = false
+    private var changes: NSObjectProtocol?
 
     /// At launch, also when the watch wakes the app in the background.
     func activate() {
         guard WCSession.isSupported() else { return }
+        if changes == nil {
+            changes = NotificationCenter.default.addObserver(forName: PlanStore.changed, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refresh() }
+            }
+        }
         WCSession.default.delegate = self
         WCSession.default.activate()
     }
@@ -40,6 +46,10 @@ final class WatchLink: NSObject, ObservableObject {
         do {
             try WCSession.default.updateApplicationContext([WatchPlan.key: data])
             sent = data
+            // the context can take its time: with Tempra open at the wrist the plan also goes straight there
+            if WCSession.default.isReachable, data.count < 60_000 {
+                WCSession.default.sendMessage([WatchPlan.key: data], replyHandler: nil) { _ in }
+            }
         } catch {
             DebugLog.shared.add("error", "watch", "Scheda non inviata: \(error.localizedDescription)")
         }

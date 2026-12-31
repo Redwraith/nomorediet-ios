@@ -10,7 +10,7 @@ struct TempraWatchApp: App {
 
     var body: some Scene {
         WindowGroup { root.environmentObject(model).environmentObject(model.workout).environmentObject(model.runner).tint(Steel.accent) }
-            .onChange(of: scenePhase) { _, phase in if phase == .active { model.runner.resume(); model.workout.expire() } }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { model.runner.resume(); model.workout.expire(); model.askPlan() } }
     }
 
     @ViewBuilder private var root: some View {
@@ -57,6 +57,13 @@ final class WatchModel: ObservableObject {
         if WatchDemo.active { return WatchDemo.play(workout) }
         #endif
         link.activate()
+    }
+
+    func askPlan() {
+        #if DEBUG
+        if WatchDemo.active { return }
+        #endif
+        link.ask()
     }
 
     /// The session, from the first exercise with sets left or from the one chosen in the list.

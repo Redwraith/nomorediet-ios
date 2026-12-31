@@ -882,7 +882,10 @@ enum SessionRules {
 
     /// Sets the user added (+) or removed (−) for a block of a day, kept until changed.
     static func adjustment(day: String, block: String) -> Int { UserDefaults.standard.integer(forKey: "sets.adjust.\(day).\(block)") }
-    static func setAdjustment(_ v: Int, day: String, block: String) { UserDefaults.standard.set(v, forKey: "sets.adjust.\(day).\(block)") }
+    static func setAdjustment(_ v: Int, day: String, block: String) {
+        UserDefaults.standard.set(v, forKey: "sets.adjust.\(day).\(block)")
+        PlanStore.tellChanged()
+    }
 
     /// Sets of an exercise when jump set A does `waveSets`: the other blocks do the 2 or 3 written in the plan.
     /// An exercise of A written with 2 sets stays one set behind the wave (2, 3, 4): lighter cycles.

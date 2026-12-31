@@ -6,19 +6,29 @@ import Foundation
 /// Calendario" reads the events again from the iPhone's Calendar app (where the Google account is added),
 /// so a new cycle written in Google Calendar arrives in the app without an update.
 final class PlanStore: ObservableObject {
+    /// Posted by everything that changes what there is to do in the gym: the watch gets the new plan at once.
+    static let changed = Notification.Name("tempra.plan.changed")
+    static func tellChanged() { NotificationCenter.default.post(name: changed, object: nil) }
+
     static let shared = PlanStore()
 
     enum Source: String, Codable { case calendar, nomorediet, custom }
 
-    @Published private(set) var calendarDays: [WorkoutDay]
+    @Published private(set) var calendarDays: [WorkoutDay] { didSet { Self.tellChanged() } }
     @Published private(set) var cycle: Cycle
     @Published private(set) var importedAt: Date?
     @Published var source: Source {
-        didSet { UserDefaults.standard.set(source.rawValue, forKey: "plan.source") }
+        didSet {
+            UserDefaults.standard.set(source.rawValue, forKey: "plan.source")
+            Self.tellChanged()
+        }
     }
     /// The plan built by the user in the app, exercise by exercise: used exactly as written.
     @Published var customDays: [WorkoutDay] {
-        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(customDays), forKey: Self.customKey) }
+        didSet {
+            UserDefaults.standard.set(try? JSONEncoder().encode(customDays), forKey: Self.customKey)
+            Self.tellChanged()
+        }
     }
     /// The user's own plan is in use (and has at least one day).
     var isCustom: Bool { source == .custom && !customDays.isEmpty }

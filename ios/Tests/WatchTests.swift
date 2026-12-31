@@ -233,6 +233,42 @@ final class WatchWorkoutTests: XCTestCase {
         XCTAssertEqual(w.kg, 20)
     }
 
+    /// The plan changed on the iPhone in the middle of a session.
+    func testAPlanChangedDuringTheSession() {
+        let curl = item("A1", 0, "Curl"), side = item("A2", 0, "Alzate"), row = item("B1", 1, "Rematore")
+        let w = workout([curl, side, row])
+        w.start(now: start)
+        w.receive(plan([item("A1", 0, "Panca", sets: 4), side, row]), now: start)           // swapped
+        XCTAssertEqual(w.item?.name, "Panca")
+        XCTAssertEqual(w.item?.sets, 4)
+        XCTAssertEqual(w.phase, .ready)
+        w.receive(plan([item("A1", 0, "Alzate"), item("B1", 1, "Rematore"), item("C1", 2, "Panca", sets: 3)]), now: start)   // moved
+        XCTAssertEqual(w.item?.label, "C1")
+        XCTAssertEqual(w.item?.sets, 3)
+        // other days before this one: the session stays where it was
+        var moved = plan([curl, row])
+        moved.days.insert(.init(name: "Nuovo", focus: "", items: [side]), at: 0)
+        w.receive(moved, now: start)
+        XCTAssertEqual(w.day?.name, "Giorno 1")
+        XCTAssertEqual(w.item?.name, "Curl")
+        // during a set nothing moves: it is written with the exercise that was being done
+        w.begin(now: at(5))
+        var sent: [WatchSet] = []
+        w.onSend = { sent.append($0) }
+        w.receive(plan([row]), now: at(6))
+        XCTAssertEqual(w.phase, .exercise)
+        XCTAssertEqual(w.item?.name, "Curl")
+        w.finishSet(now: at(20))
+        XCTAssertEqual(sent.map(\.exercise), ["Curl"])
+        XCTAssertEqual(w.item?.name, "Rematore")
+        // nothing left to do
+        var ended = false
+        w.onEvent = { if case .finished = $0 { ended = true } }
+        w.receive(plan([]), now: at(30))
+        XCTAssertEqual(w.phase, .finished)
+        XCTAssertTrue(ended)
+    }
+
     /// Reps turned with the crown before "Inizia" are the goal: they must not hide the count.
     func testTheGoalDoesNotReplaceTheCount() {
         let w = workout([item("A1", 0, "Curl")])
@@ -398,6 +434,38 @@ final class WatchOnTheIPhoneTests: XCTestCase {
         let wanted = try XCTUnwrap(sets()) + 1
         for _ in 0..<2 { WatchLink.shared.apply(WatchSetsEdit(day: day.name, block: block, sets: wanted)) }
         XCTAssertEqual(sets(), wanted)
+    }
+
+    /// Every change of the plan is told at once, and what is sent has it.
+    func testAChangeToThePlanReachesTheWrist() throws {
+        let store = PlanStore.shared, days = store.customDays, source = store.source
+        defer { store.customDays = days; store.source = source }
+        func names() -> [String] { WatchPlan.current(context: container.mainContext).days.first?.items.map(\.name) ?? [] }
+        func told(_ change: () -> Void) {
+            let said = expectation(forNotification: PlanStore.changed, object: nil)
+            said.assertForOverFulfill = false
+            change()
+            wait(for: [said], timeout: 1)
+        }
+        store.customDays = WorkoutPlan.nomoredietDays
+        store.source = .custom
+        let first = try XCTUnwrap(names().first)
+        var edited = store.customDays
+        edited[0].blocks[0].exercises[0].name = "Esercizio nuovo"
+        told { store.customDays = edited }
+        XCTAssertEqual(names().first, "Esercizio nuovo")
+        edited[0].blocks.removeFirst()
+        told { store.customDays = edited }
+        XCTAssertFalse(names().contains("Esercizio nuovo"))
+        XCTAssertFalse(names().contains(first))
+        let kept = try XCTUnwrap(names().first)
+        let option = ExerciseSwaps.Option(name: "Pec deck", pattern: "fly", cue: "")
+        told { ExerciseSwaps.set(option, for: kept) }
+        XCTAssertTrue(names().contains("Pec deck"))
+        told { ExerciseSwaps.set(nil, for: kept) }
+        XCTAssertEqual(names().first, kept)
+        let block = edited[0].blocks[0].label, day = edited[0].name, before = SessionRules.adjustment(day: day, block: block)
+        told { SessionRules.setAdjustment(before, day: day, block: block) }
     }
 
     func testThePlanForTheWrist() throws {

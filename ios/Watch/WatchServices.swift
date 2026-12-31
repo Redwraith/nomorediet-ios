@@ -141,6 +141,7 @@ extension WorkoutRunner: WKExtendedRuntimeSessionDelegate {
 /// locker they arrive later, in order, and none is lost.
 final class PhoneLink: NSObject, WCSessionDelegate {
     var onPlan: (@MainActor (WatchPlan) -> Void)?
+    private var asked = Date.distantPast
 
     func activate() {
         guard WCSession.isSupported() else { return }
@@ -163,6 +164,13 @@ final class PhoneLink: NSObject, WCSessionDelegate {
         WCSession.default.transferUserInfo([WatchSet.finishKey: true])
     }
 
+    /// Tempra comes back on the screen: the plan may have changed since. It wakes Tempra on the iPhone, which answers.
+    func ask() {
+        guard WCSession.default.activationState == .activated, WCSession.default.isReachable, Date.now.timeIntervalSince(asked) > 10 else { return }
+        asked = .now
+        WCSession.default.sendMessage([WatchSet.askKey: true], replyHandler: nil) { _ in }
+    }
+
     private func deliver(_ info: [String: Any]) {
         guard let data = info[WatchPlan.key] as? Data, let plan = try? JSONDecoder().decode(WatchPlan.self, from: data) else { return }
         DispatchQueue.main.async { MainActor.assumeIsolated { self.onPlan?(plan) } }
@@ -170,9 +178,10 @@ final class PhoneLink: NSObject, WCSessionDelegate {
 
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         deliver(session.receivedApplicationContext)
-        // wakes Tempra on the iPhone, which answers with today's plan
-        if session.isReachable { session.sendMessage([WatchSet.askKey: true], replyHandler: nil) { _ in } }
+        DispatchQueue.main.async { self.ask() }
     }
 
     func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) { deliver(applicationContext) }
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any]) { deliver(message) }
+    func sessionReachabilityDidChange(_ session: WCSession) { DispatchQueue.main.async { self.ask() } }
 }

@@ -620,6 +620,7 @@ struct TimerSheet: View {
                 }
                 Section {
                     Stepper("Recupero automatico: \(restExtra >= 0 ? "+" : "")\(restExtra) s", value: $restExtra, in: -60...120, step: 15)
+                        .onChange(of: restExtra) { PlanStore.tellChanged() }
                 } footer: {
                     Text("Si aggiunge al recupero della scheda quando segni una serie. Il timer compare nella Dynamic Island, sulla schermata di blocco e sull'Apple Watch.")
                 }

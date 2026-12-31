@@ -83,17 +83,37 @@ final class WatchWorkout: ObservableObject {
 
     // MARK: Plan
 
-    /// A new plan from the iPhone. In the middle of a session it updates loads and sets done, not what is on screen.
-    func receive(_ new: WatchPlan) {
+    /// A new plan from the iPhone. In the middle of a session it follows the changes without touching the set being done.
+    func receive(_ new: WatchPlan, now: Date = .now) {
+        let current = day?.name
         plan = new
         outbox.removeAll { new.known.contains($0.id) }
         save()
-        if phase == .idle {
+        guard phase != .idle else {
             dayIndex = new.today
-        } else if let now = item, let fresh = day?.items.first(where: { $0.id == now.id }) {
+            return
+        }
+        // days added, removed or moved: the session stays on its own
+        if let i = new.days.firstIndex(where: { $0.name == current }) { dayIndex = i }
+        guard let old = item, let items = day?.items else { return }
+        if let fresh = items.first(where: { $0.id == old.id }) ?? items.first(where: { $0.name == old.name }) {
             // the load comes down on the iPhone after a set under the range: unless it was chosen here
             if choices.loads[fresh.name] == nil { kg = fresh.kg }
+            if fresh.target != old.target, phase != .exercise, !typed { reps = goal(fresh) }
             item = fresh
+            return
+        }
+        // swapped or removed: a set already begun ends as it is, otherwise what took its place, or the next one
+        switch phase {
+        case .ready, .rest:
+            let swapped = items.first { $0.label == old.label && done($0, now: now) < $0.sets }
+            if let other = swapped ?? next(after: old, now: now) {
+                prepare(other)
+            } else {
+                phase = .finished
+                onEvent(.finished)
+            }
+        case .idle, .exercise, .finished: break
         }
     }
 
