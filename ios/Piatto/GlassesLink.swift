@@ -31,6 +31,30 @@ enum GlassesProtocol {
     }
 
     static let battery = packet(0x42, [1])
+    static let readVolume = packet(0x51, [1])
+
+    /// Three volumes (music, calls, the glasses' own messages), each with min, max and current. The layout comes from others'
+    /// notes on the same family, not measured on the G6 yet: only the current value of the messages is ever changed.
+    struct Volume: Equatable {
+        private var content: [UInt8]
+
+        init?(_ frame: Frame) {
+            guard frame.command == 0x51, frame.content.count == 14 else { return nil }
+            content = frame.content
+            guard messagesMin < messagesMax, (messagesMin...messagesMax).contains(messages) else { return nil }
+        }
+
+        var messagesMin: UInt8 { content[10] }
+        var messagesMax: UInt8 { content[11] }
+        var messages: UInt8 { content[12] }
+
+        func settingMessages(to value: UInt8) -> Data {
+            var out = content
+            (out[0], out[1], out[5], out[9]) = (2, 1, 2, 3)
+            out[12] = min(messagesMax, max(messagesMin, value))
+            return packet(0x51, out)
+        }
+    }
     /// The last two bytes are the quality, 0 to 5: 2 is 384 × 288 on the G6; 4 is 640 × 480 on glasses of the same family.
     static func shoot(_ quality: UInt8) -> Data { packet(0x41, [2, 1, 6, quality, quality]) }
     static func page(_ n: Int) -> Data {
@@ -128,9 +152,12 @@ final class GlassesLink: NSObject, ObservableObject, CBCentralManagerDelegate, C
     @Published private(set) var shot = Shot.nessuno
     @Published private(set) var battery: Int?
     @Published private(set) var last: UIImage?
+    @Published private(set) var volume: GlassesProtocol.Volume?
 
     private static let idKey = "glasses.link.id"
     private static let lostKey = "glasses.link.lost"
+    static let muteKey = "glasses.link.mute"
+    private static let loudKey = "glasses.link.loud"
     private var central: CBCentralManager?
     private var peripheral: CBPeripheral?
     private var writeTo: CBCharacteristic?
@@ -206,6 +233,23 @@ final class GlassesLink: NSObject, ObservableObject, CBCentralManagerDelegate, C
         shot = .nessuno
         state = .spento
         endBackground()
+    }
+
+    /// The glasses speak with a voice of their own: this turns down only their messages, not music and calls, and puts the
+    /// volume back as it was. Never touched unless the switch was used.
+    func applyMute() {
+        guard state == .collegato, let volume else { return }
+        let saved = UserDefaults.standard.object(forKey: Self.loudKey) as? Int
+        if UserDefaults.standard.bool(forKey: Self.muteKey) {
+            guard volume.messages > volume.messagesMin else { return }
+            UserDefaults.standard.set(Int(volume.messages), forKey: Self.loudKey)
+            send(volume.settingMessages(to: volume.messagesMin))
+        } else if let saved {
+            UserDefaults.standard.removeObject(forKey: Self.loudKey)
+            send(volume.settingMessages(to: UInt8(clamping: saved)))
+        } else { return }
+        // the glasses say what they really kept
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.send(GlassesProtocol.readVolume) }
     }
 
     func shoot() {
@@ -311,7 +355,7 @@ final class GlassesLink: NSObject, ObservableObject, CBCentralManagerDelegate, C
         if UIApplication.shared.applicationState != .active, !quiet { await tell(text) }
     }
 
-    @MainActor private func tell(_ text: String, id: String = "glasses-photo", sound: Bool = false) async {
+    @MainActor func tell(_ text: String, id: String = "glasses-photo", sound: Bool = false) async {
         let center = UNUserNotificationCenter.current()
         guard await center.notificationSettings().authorizationStatus == .authorized else { return }
         let content = UNMutableNotificationContent()
@@ -505,6 +549,8 @@ final class GlassesLink: NSObject, ObservableObject, CBCentralManagerDelegate, C
         if new { announce() }
         DebugLog.shared.add("info", "occhiali", "Collegati direttamente: \(peripheral.name ?? "")")
         send(GlassesProtocol.battery)
+        volume = nil
+        send(GlassesProtocol.readVolume)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
@@ -519,6 +565,11 @@ final class GlassesLink: NSObject, ObservableObject, CBCentralManagerDelegate, C
             } else if let percent = frame.batteryPercent {
                 battery = percent
             } else {
+                if let now = GlassesProtocol.Volume(frame) {
+                    let first = volume == nil
+                    volume = now
+                    if first { applyMute() }
+                }
                 // what is not known yet ends up in the diagnostics
                 DebugLog.shared.add("info", "occhiali", "Avviso \(String(format: "%02x", frame.command)): "
                     + frame.content.prefix(16).map { String(format: "%02x", $0) }.joined(separator: " "))
@@ -565,24 +616,26 @@ struct GlassesChip: View {
     }
 }
 
-/// For Siri, Comandi Rapidi and the Action button: takes the picture and says what went into the diary.
+/// For Siri, Comandi Rapidi and the Action button: takes the picture. No dialog, which Siri would read aloud: what went
+/// into the diary, or what went wrong, arrives as a silent notification.
 struct ShootWithGlassesIntent: AppIntent {
     static var title: LocalizedStringResource = "Scatta il piatto con gli occhiali"
     static var description = IntentDescription("Scatta una foto con gli occhiali collegati, riconosce il piatto e lo aggiunge al diario.")
     static var openAppWhenRun = false
 
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
+    func perform() async throws -> some IntentResult {
         let link = GlassesLink.shared
-        guard GlassesLink.enabled else { return .result(dialog: "Prima collega gli occhiali in Tempra, Profilo, Occhiali smart.") }
+        guard GlassesLink.enabled else {
+            await link.tell("Prima collega gli occhiali in Tempra, Profilo, Occhiali smart.")
+            return .result()
+        }
         link.resume()
         for _ in 0..<16 where link.state != .collegato { try await Task.sleep(for: .milliseconds(250)) }
         link.shoot()
         for _ in 0..<80 where link.busy { try await Task.sleep(for: .milliseconds(250)) }
-        switch link.shot {
-        case .fatto(let text), .errore(let text): return .result(dialog: "\(text)")
-        default: return .result(dialog: "La foto è in arrivo: la trovi in Tempra.")
-        }
+        if case .errore(let text) = link.shot { await link.tell(text) }
+        return .result()
     }
 }
 
@@ -592,6 +645,7 @@ struct GlassesLinkSection: View {
     @AppStorage("glasses.link") private var enabled = false
     @AppStorage("glasses.link.button") private var button = true
     @AppStorage("glasses.link.notice") private var notice = true
+    @AppStorage(GlassesLink.muteKey) private var mute = false
     @AppStorage(GlassesLink.qualityKey) private var quality = GlassesLink.Quality.dettagliata.rawValue
 
     var body: some View {
@@ -602,6 +656,10 @@ struct GlassesLinkSection: View {
                 LabeledContent("Stato", value: status)
                 Toggle("Anche con il pulsante degli occhiali", isOn: $button)
                 Toggle("Avvisami quando si collegano", isOn: $notice)
+                if link.volume != nil {
+                    Toggle("Silenzia la voce degli occhiali", isOn: $mute)
+                        .onChange(of: mute) { link.applyMute() }
+                }
                 Picker("Qualità della foto", selection: $quality) {
                     ForEach(GlassesLink.Quality.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
                 }

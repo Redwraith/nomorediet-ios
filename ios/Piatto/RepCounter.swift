@@ -68,7 +68,6 @@ final class RepCounterViewController: UIViewController, AVCaptureVideoDataOutput
     private let countLabel = UILabel()
     private let statusLabel = UILabel()
     private let depthBar = UIProgressView(progressViewStyle: .bar)
-    private let speech = AVSpeechSynthesizer()
     private let tapHaptic = UIImpactFeedbackGenerator(style: .heavy)
     private let warnHaptic = UINotificationFeedbackGenerator()
 
@@ -366,17 +365,15 @@ final class RepCounterViewController: UIViewController, AVCaptureVideoDataOutput
             }
             if reachedStretch {
                 self.tapHaptic.impactOccurred()
-                self.say("\(total)")
                 var text = "Ripetizione completa"
                 if let loss, loss >= 0.35 { text = "Stai rallentando molto: sei vicino al cedimento" }
                 else if let loss, loss >= 0.2 { text = "Velocità in calo: ancora 2–3 ripetizioni" }
                 self.statusLabel.text = text
             } else {
                 self.warnHaptic.notificationOccurred(.warning)
-                self.say("Più ampio")
                 self.statusLabel.text = "Non sei arrivato al massimo allungamento"
             }
-            if self.target > 0 && total == self.target { self.say("Obiettivo raggiunto") }
+            if self.target > 0 && total == self.target { self.statusLabel.text = "Obiettivo raggiunto" }
         }
     }
 
@@ -386,15 +383,6 @@ final class RepCounterViewController: UIViewController, AVCaptureVideoDataOutput
         let base = (concentric[0] + concentric[1]) / 2
         guard let last = concentric.last, last > 0 else { return nil }
         return max(0, 1 - base / last)
-    }
-
-    private func say(_ text: String) {
-        guard UserDefaults.standard.bool(forKey: "voice.on") else { return }
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: "it-IT")
-        utterance.rate = 0.55
-        speech.stopSpeaking(at: .immediate)
-        speech.speak(utterance)
     }
 
     private func drawSkeleton(_ points: [J: VNRecognizedPoint]) {

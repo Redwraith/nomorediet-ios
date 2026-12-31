@@ -246,7 +246,6 @@ struct AppSettingsView: View {
     @EnvironmentObject private var store: ProfileStore
     @EnvironmentObject private var app: AppState
     @ObservedObject private var updates = UpdateChecker.shared
-    @AppStorage("voice.on") private var voice = false
     @State private var checking = false
     @State private var dbUpdated = FoodStore.shared.updatedCount
     @State private var dbUpdating = false
@@ -269,9 +268,8 @@ struct AppSettingsView: View {
             } header: { Text("Aggiornamenti") } footer: {
                 Text("Con Impactor scarica il nuovo file sul PC e installalo sopra questa versione: i dati restano.")
             }
-            Section("Aspetto e suoni") {
+            Section("Aspetto") {
                 Toggle("Numeri più grandi", isOn: $store.profile.simpleMode)
-                Toggle("Voce dell'app", isOn: $voice)
             }
             Section {
                 if FoodStore.shared.isAvailable {

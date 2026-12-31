@@ -54,6 +54,18 @@ final class GlassesLinkTests: XCTestCase {
         XCTAssertEqual(reader.add(frame(0x42, [0x63, 0])).first?.batteryPercent, 99)
     }
 
+    /// Only the volume of their own messages changes: music and calls go back exactly as they were read.
+    func testSilencingTheGlassesLeavesMusicAndCallsAlone() {
+        XCTAssertEqual([UInt8](GlassesProtocol.readVolume), [0xBC, 0x51, 1, 0, 0x7E, 0x80, 1])
+        let read: [UInt8] = [1, 1, 0, 16, 9, 2, 1, 15, 11, 3, 0, 16, 12, 1]
+        let volume = GlassesProtocol.Volume(.init(command: 0x51, content: read))
+        XCTAssertEqual(volume?.messages, 12)
+        XCTAssertEqual(volume.map { [UInt8]($0.settingMessages(to: 0).dropFirst(6)) }, [2, 1, 0, 16, 9, 2, 1, 15, 11, 3, 0, 16, 0, 1])
+        XCTAssertEqual(volume.map { [UInt8]($0.settingMessages(to: 200))[18] }, 16)
+        XCTAssertNil(GlassesProtocol.Volume(.init(command: 0x51, content: [1, 0])))
+        XCTAssertNil(GlassesProtocol.Volume(.init(command: 0x51, content: [UInt8](repeating: 0, count: 14))))
+    }
+
     func testTheButtonOfTheGlassesSaysHowManyPhotosTheyHold() {
         var reader = GlassesProtocol.Reader()
         // as received by the iPhone on 28/12/2026, one press after the other

@@ -40,7 +40,6 @@ final class CoachChat: ObservableObject {
     static let shared = CoachChat()
     @Published private(set) var messages: [ChatMessage] = []
     @Published private(set) var thinking = false
-    private let speaker = AVSpeechSynthesizer()
     private static let key = "coach.chat.v1"
 
     private init() {
@@ -59,7 +58,7 @@ final class CoachChat: ObservableObject {
         if let data = try? JSONEncoder().encode(Array(messages.suffix(60))) { UserDefaults.standard.set(data, forKey: Self.key) }
     }
 
-    /// Sends the user's message, records any sets, appends and (in voice mode) speaks the coach's reply.
+    /// Sends the user's message, records any sets, and appends the coach's reply (always written: the app never speaks).
     func send(_ text: String, context: ModelContext, spoken: Bool) async {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !thinking else { return }
@@ -105,7 +104,6 @@ final class CoachChat: ObservableObject {
         if told.isEmpty { told = WorkoutTextParser.parse(text) }
         messages.append(ChatMessage(fromUser: false, text: reply, pending: told.isEmpty ? nil : told))
         save()
-        CoachVoice.shared.speak(reply)
     }
 
     /// The user confirmed (or rejected) the sets of a coach message.
@@ -193,10 +191,6 @@ final class CoachChat: ObservableObject {
         }
         return out
     }
-
-    func speak(_ text: String) { CoachVoice.shared.speak(text) }
-
-    func stopSpeaking() { CoachVoice.shared.stop() }
 }
 
 // MARK: - What the coach knows
@@ -567,7 +561,6 @@ struct CoachChatView: View {
                 Button(role: .destructive) { chat.clear() } label: { Image(systemName: "trash") }.accessibilityLabel("Cancella la chat")
             }
         }
-        .onDisappear { chat.stopSpeaking() }
     }
 
     private var intro: some View {
@@ -682,7 +675,6 @@ struct CoachChatView: View {
         guard !listening else { return }
         listening = true
         voiceError = nil
-        chat.stopSpeaking()
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         SpeechListener.shared.start { error in
             if let error { voiceError = error; listening = false }

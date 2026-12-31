@@ -100,22 +100,25 @@ struct GlassesPhotoSource: MealPhotoSource {
 
 /// Reads the new photos of the glasses, recognises them and writes them in the diary. Run by the app when it opens and,
 /// with an automation in Comandi Rapidi, also when the glasses' app is closed: Tempra does not come to the front.
+/// No dialog: Siri would read it aloud. What was added arrives as a silent notification.
 struct ReadGlassesPhotosIntent: AppIntent {
     static var title: LocalizedStringResource = "Leggi le foto degli occhiali"
     static var description = IntentDescription("Prende le foto nuove fatte con gli occhiali, riconosce i piatti e li aggiunge al diario.")
     static var openAppWhenRun = false
 
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
+    func perform() async throws -> some IntentResult {
         let inbox = MealInbox.shared
         await inbox.refresh()
         let added = inbox.saveReady(context: AppData.container.mainContext)
         guard !added.isEmpty else {
             let waiting = inbox.pending.count
-            return .result(dialog: waiting > 0 ? "Ho trovato \(waiting) foto da controllare in Tempra." : "Nessun piatto nuovo.")
+            if waiting > 0 { await GlassesLink.shared.tell("Ho trovato \(waiting) foto da controllare in Tempra.") }
+            return .result()
         }
         let text = added.map { "\($0.dish), \($0.kcal.it()) kcal" }.joined(separator: ". ")
-        return .result(dialog: "Aggiunto al diario: \(text).")
+        await GlassesLink.shared.tell("Aggiunto al diario: \(text)")
+        return .result()
     }
 }
 

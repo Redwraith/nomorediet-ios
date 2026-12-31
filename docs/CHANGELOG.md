@@ -1,5 +1,10 @@
 # Tempra — Novità
 
+## 6.6
+- Tempra non parla più, mai: tolta la voce del coach, delle ripetizioni e di "Voce dell'app" in Profilo. Puoi sempre dettare tu con il microfono.
+- Occhiali: i comandi rapidi per scattare e per leggere le foto non danno più una risposta letta da Siri. Il risultato arriva come notifica senza suono.
+- Occhiali: se il modello lo permette, in Profilo → Occhiali smart compare "Silenzia la voce degli occhiali", per i messaggi che dicono loro (musica e chiamate restano come sono). Da provare sui G6.
+
 ## 6.5
 - Apple Watch: tocca un esercizio nella scheda per aprirlo. Vedi le serie fatte e le correggi o elimini, cambi peso, ripetizioni e numero di serie, e puoi iniziare proprio da quello. Durante l'allenamento la scheda è a sinistra (scorri verso destra → "Scheda di oggi").
 - Apple Watch: a fine allenamento sotto il totale c'è tutta la scheda con quello che hai fatto. Si rivede anche dopo aver chiuso, riaprendo Tempra: prima compariva solo "Per oggi è tutto fatto" con 0 serie.
